@@ -1,0 +1,435 @@
+"""PadelBlast (Vienna Padel Community) and Zii Padel events -> Live alerts.
+
+One alert when registration opens for a tournament/event (a new one, or one that was closed before),
+and one when a FULL event gets a free spot again. Alerts are removed when the event day is over.
+Started by the Sun Set workflow (every 5 minutes); it reads the two pages at most every
+[community] every_min minutes. Both pages are filled by JavaScript, so a real browser reads them.
+"""
+import datetime as dt
+import html
+import json
+import os
+import re
+import sys
+import unicodedata
+from zoneinfo import ZoneInfo
+
+import shared as W
+
+TZ = ZoneInfo("Europe/Vienna")
+SOURCES = {
+    "padelblast": {"name": "PadelBlast", "label": "PADELBLAST",
+                   "url": W.get("community", "padelblast_url",
+                                "https://padelblast.co/tournaments?communityId=6a6364203f4e607b710ba5ad"),
+                   "button": "Register on PadelBlast"},
+    "zii": {"name": "Zii Padel", "label": "ZII PADEL",
+            "url": W.get("community", "zii_url", "https://ziipadel.com/zii-padel/events"),
+            "button": "Register on Zii Padel"},
+}
+EVERY_MIN = W.get("community", "every_min", 10)
+ZII_CLOSE_HOURS = W.get("community", "zii_closes_hours", 24)   # Zii: registration closes this long before the start
+STATE_FILE = W.state_file("community_events.json")             # {source: {key: event}} from the last read
+SENT_FILE = W.state_file("community_messages.json")            # alerts sent: removed when their day is over
+LAST_FILE = W.state_file("community_last.txt")                 # time of the last read (to read every N minutes)
+
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
+                                      "nov", "dec"], 1)}
+WD = r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*"
+
+
+# ---- small text helpers -------------------------------------------------------------------------
+def clean(text):
+    """Removes emojis and extra spaces: '🏆 VPC GOLDEN LEAGUE #14' -> 'VPC GOLDEN LEAGUE #14'."""
+    out = "".join(c for c in text if unicodedata.category(c)[0] in "LNPZ" or c in "#&+'")
+    return re.sub(r"\s+", " ", out).strip(" -·•")
+
+
+def nice(text):
+    """SHOUTED words in normal case, short ones without vowels (VPC) kept: 'VPC GOLDEN CUP' -> 'VPC Golden Cup'."""
+    keep = lambda w: len(w) <= 4 and not re.search(r"[AEIOUÄÖÜ]", w)
+    return " ".join(w.capitalize() if w.isupper() and not keep(w) else w for w in clean(text).split())
+
+
+def day_of(month, day, today):
+    """The date for 'Dec 3' without a year: the next one, or a recent one (up to 2 months back)."""
+    try:
+        d = dt.date(today.year, month, day)
+    except ValueError:
+        return None
+    if d < today - dt.timedelta(days=60):
+        d = d.replace(year=d.year + 1)
+    return d
+
+
+def hm(t):
+    h, m = t.split(":")
+    return f"{int(h):02d}:{m}"
+
+
+def lines_of(text):
+    """innerText of a card -> lines (a table row 'Date<TAB>Mon 30 Nov' becomes two lines)."""
+    return [l.strip() for l in re.split(r"[\n\t]", text or "") if l.strip()]
+
+
+# ---- PadelBlast cards -----------------------------------------------------------------------------
+def parse_padelblast(card, today):
+    """One card -> event dict, or None. Card text (from the page):
+    VPC Mixed Couple #10 / Thu, Dec 3, 20:30 - 22:30 / Padel SÜSSENBRUNN, Vienna / Rating range: 500 - 3500 /
+    Americano • DOUBLE • Competitive / 30€ / 1/8 / TEAMS / Registration open"""
+    ls = lines_of(card.get("text"))
+    di = next((i for i, l in enumerate(ls) if re.match(
+        rf"^{WD},?\s+([A-Za-z]{{3}})[a-z]*\.?\s+(\d{{1,2}}),?\s+(\d{{1,2}}:\d{{2}})\s*[-–]\s*(\d{{1,2}}:\d{{2}})", l)), None)
+    if di is None:
+        return None
+    m = re.match(rf"^{WD},?\s+([A-Za-z]{{3}})[a-z]*\.?\s+(\d{{1,2}}),?\s+(\d{{1,2}}:\d{{2}})\s*[-–]\s*(\d{{1,2}}:\d{{2}})",
+                 ls[di])
+    day = day_of(MONTHS.get(m.group(1).lower(), 0), int(m.group(2)), today)
+    title = next((nice(l) for l in reversed(ls[:di]) if clean(l)), "")
+    if not day or not title:
+        return None
+    ev = {"title": title, "day": day.isoformat(), "start": hm(m.group(3)), "end": hm(m.group(4)),
+          "place": "", "rating": "", "kind": "", "count": None, "cap": None, "unit": "players",
+          "status": "", "url": card.get("href") or ""}
+    rest = ls[di + 1:]
+    if rest and not re.match(r"(?i)rating", rest[0]):
+        ev["place"] = nice(re.sub(r",\s*(Vienna|Wien)$", "", rest[0]))
+    joined = "\n".join(rest)
+    r = re.search(r"(?i)rating range:?\s*(\d+)\s*[-–]\s*(\d+)", joined)
+    if r:
+        ev["rating"] = f"{r.group(1)}–{r.group(2)}"
+    k = next((l for l in rest if "•" in l), "")
+    if k:
+        parts = [p.strip() for p in k.split("•")]
+        kind = parts[0]
+        if len(parts) > 1:
+            kind += " · " + {"double": "doubles", "single": "singles"}.get(parts[1].lower(), parts[1].lower())
+        ev["kind"] = kind
+    for i, l in enumerate(rest):
+        c = re.match(r"^(\d+)\s*/\s*(\d+)(\s*teams)?$", l, re.I)
+        if c:
+            ev["count"], ev["cap"] = int(c.group(1)), int(c.group(2))
+            nxt = rest[i + 1] if i + 1 < len(rest) else ""
+            if c.group(3) or nxt.lower() == "teams":
+                ev["unit"] = "teams"
+            break
+    st = next((l for l in reversed(rest) if re.search(r"(?i)registration|completed|closed|full|cancel|ongoing|live", l)), "")
+    ev["status"] = st
+    return ev
+
+
+def padelblast_open(ev):
+    s = ev["status"].lower()
+    return "open" in s and "not open" not in s
+
+
+# ---- Zii Padel cards ------------------------------------------------------------------------------
+def parse_zii(card, today):
+    """One card -> event dict, or None. Card text (from the page):
+    Booking open / € 23,00 / MONDAY MADNESS 🏓 / (description) / Date / Mon 30 Nov at 21:00 - 2h /
+    Location / Padeldome Erdberg / Players / 8/12 confirmed / Waitlist / 0/4 / … / View Details"""
+    ls = lines_of(card.get("text"))
+    di = next((i for i, l in enumerate(ls) if re.search(rf"{WD}\s+\d{{1,2}}\s+[A-Za-z]{{3}}.*\bat\s+\d{{1,2}}:\d{{2}}", l)),
+              None)
+    if di is None:
+        return None
+    m = re.search(rf"{WD}\s+(\d{{1,2}})\s+([A-Za-z]{{3}})[a-z]*\.?\s+at\s+(\d{{1,2}}:\d{{2}})"
+                  r"(?:\s*[-–]\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?)?", ls[di])
+    day = day_of(MONTHS.get(m.group(2).lower(), 0), int(m.group(1)), today)
+    if not day:
+        return None
+    start = hm(m.group(3))
+    length = int(m.group(4) or 0) * 60 + int(m.group(5) or 0)
+    end = ""
+    if length:
+        e = int(start[:2]) * 60 + int(start[3:]) + length
+        end = f"{e // 60 % 24:02d}:{e % 60:02d}"
+    pi = next((i for i, l in enumerate(ls[:di]) if "€" in l), None)
+    after = ls[pi + 1:di] if pi is not None else ls[1:di]
+    title = next((nice(l) for l in after if clean(l) and l.lower() not in ("date",)), "")
+    if not title:
+        return None
+    status = next((l for l in ls[:pi if pi is not None else di]
+                   if re.search(r"(?i)booking|registration|sold out|full|closed|coming", l)), "")
+
+    def value(name, pattern=r"."):
+        """The value next to a label ('Players' -> '8/12 confirmed'), on the next line or the same line."""
+        for i, l in enumerate(ls):
+            v = ls[i + 1] if l.lower() == name and i + 1 < len(ls) else (
+                l[len(name):].strip(" :") if l.lower().startswith(name + " ") or l.lower().startswith(name + ":") else None)
+            if v and re.search(pattern, v):
+                return v
+        return ""
+
+    ev = {"title": title, "day": day.isoformat(), "start": start, "end": end, "place": "", "rating": "",
+          "kind": "", "count": None, "cap": None, "unit": "players", "waitlist": "", "status": status,
+          "url": card.get("href") or ""}
+    place = clean(value("location"))
+    ev["place"] = "location: coming soon" if re.search(r"(?i)coming soon|tba|tbd", place) else place
+    for name, unit in (("players", "players"), ("teams", "teams")):
+        c = re.match(r"^(\d+)\s*/\s*(\d+)", value(name, r"^\d+\s*/\s*\d+"))
+        if c:
+            ev["count"], ev["cap"], ev["unit"] = int(c.group(1)), int(c.group(2)), unit
+            break
+    w = re.match(r"^(\d+)\s*/\s*(\d+)", value("waitlist", r"^\d+\s*/\s*\d+"))
+    if w:
+        ev["waitlist"] = f"{w.group(1)} / {w.group(2)}"
+    return ev
+
+
+def zii_open(ev):
+    s = ev["status"].lower()
+    return ("open" in s or not s) and "closed" not in s
+
+
+PARSERS = {"padelblast": (parse_padelblast, padelblast_open), "zii": (parse_zii, zii_open)}
+
+
+def parse_cards(source, cards, today):
+    """[{text, href}] -> {key: event}. The key is the event's link, or title + day."""
+    parse, is_open = PARSERS[source]
+    out = {}
+    for c in cards:
+        ev = parse(c, today)
+        if not ev:
+            continue
+        ev["open"] = is_open(ev)
+        out[ev["url"] if ev["url"] and ev["url"] != SOURCES[source]["url"] else f"{ev['title']}|{ev['day']}"] = ev
+    return out
+
+
+# ---- what changed -> alerts -----------------------------------------------------------------------
+def starts_at(ev):
+    try:
+        return dt.datetime.fromisoformat(f"{ev['day']}T{ev['start']}").replace(tzinfo=TZ)
+    except (KeyError, ValueError):
+        return None
+
+
+def full(ev):
+    return ev.get("count") is not None and ev.get("cap") and ev["count"] >= ev["cap"]
+
+
+def changes(source, events, old, now):
+    """[(kind, key, event)] with kind 'open' (registration opened / new event) or 'spot' (a full one got room)."""
+    out = []
+    for key, ev in events.items():
+        if not ev["open"] or ev["day"] < now.date().isoformat():
+            continue
+        start = starts_at(ev)
+        if start and start <= now:
+            continue
+        before = old.get(key)
+        if before is None or not before.get("open"):
+            out.append(("open", key, ev))
+            continue
+        if full(before) and ev.get("count") is not None and ev.get("cap") and ev["count"] < ev["cap"]:
+            if source == "zii" and start and start - now < dt.timedelta(hours=ZII_CLOSE_HOURS):
+                continue                     # Zii closes registration 24 h before: a spot then cannot be taken
+            out.append(("spot", key, ev))
+    return out
+
+
+def short_day(ev):
+    d = dt.date.fromisoformat(ev["day"])
+    return f"{W.WEEKDAY_SHORT[d.weekday()]} {d:%d.%m}"
+
+
+def alert_text(source, kind, ev, before=None):
+    src = SOURCES[source]
+    e = html.escape
+    if kind == "open":
+        head = f"{src['label']} · " + ("REGISTRATION OPEN" if source == "padelblast" else "NEW EVENT")
+    else:
+        head = f"{src['label']} · SPOT FREE"
+    time = ev["start"] + (f"–{ev['end']}" if ev.get("end") else "")
+    lines = [f"<b>{head}</b>", f"<b>{e(ev['title'])}</b> · {short_day(ev)} · {time}"]
+    unit = ev.get("unit", "players")
+    if ev.get("count") is not None:
+        if kind == "spot":
+            free = ev["cap"] - ev["count"]
+            word = ("team" if unit == "teams" else "spot") + ("s" if free > 1 else "")
+            count = f"{free} {word} free · it was full (now {ev['count']} / {ev['cap']}{' teams' if unit == 'teams' else ''})"
+        elif source == "zii":
+            count = f"{ev['count']} / {ev['cap']} " + ("teams" if unit == "teams" else "confirmed")
+            if ev.get("waitlist"):
+                count += f" · waitlist {ev['waitlist']}"
+        else:
+            count = f"{ev['count']} / {ev['cap']} {unit}"
+        if full(ev) and kind == "open":
+            count += " · full"
+        second = [count]
+    else:
+        second = []
+    if ev.get("kind"):
+        second.append(e(ev["kind"]))
+    if second:
+        lines.append(" · ".join(second))
+    third = []
+    if ev.get("rating"):
+        third.append(f"Rating {ev['rating']}")
+    if ev.get("place"):
+        third.append(e(ev["place"]) if ev["place"].startswith("location:") else f"at {e(ev['place'])}")
+    if third:
+        lines.append(" · ".join(third))
+    return "\n".join(lines)
+
+
+# ---- reading the pages ----------------------------------------------------------------------------
+# In the page: every smallest block that holds one event (a date line and a count), with its link.
+CARDS_JS = r"""(kind) => {
+  const date = kind === 'zii'
+    ? /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*\s+\d{1,2}\s+[A-Za-z]{3}\w*\.?\s+at\s+\d{1,2}:\d{2}/g
+    : /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,?\s+[A-Za-z]{3}\w*\.?\s+\d{1,2},?\s+\d{1,2}:\d{2}/g;
+  const dates = t => (t.match(date) || []).length;
+  const want = t => dates(t) > 0 && /\d+\s*\/\s*\d+/.test(t);
+  const all = [...document.querySelectorAll('body *')].filter(el => want(el.innerText || ''));
+  // the smallest block with a date and a count, then widened as long as it still holds only this one event
+  // (so the title, the status and the link above the details table belong to it)
+  const cards = all.filter(el => !all.some(o => o !== el && el.contains(o))).map(el => {
+    while (el.parentElement && el.parentElement !== document.body && dates(el.parentElement.innerText || '') === 1) el = el.parentElement;
+    return el;
+  }).filter((el, i, arr) => arr.indexOf(el) === i);
+  return cards.map(el => {
+    const own = el.closest('a[href]') || el.querySelector('a[href]');
+    let href = own ? own.href : '';
+    if (!href) {
+      // a card that opens by a click: look for a link with the card's title one level up
+      const up = el.parentElement && el.parentElement.querySelector('a[href*="event"], a[href*="tournament"]');
+      href = up ? up.href : '';
+    }
+    return {text: el.innerText, href};
+  });
+}"""
+EMPTY = {"zii": re.compile(r"(?i)no events available"), "padelblast": re.compile(r"(?i)no tournaments|no events")}
+
+
+def read_pages(sources):
+    """{source: (cards or None, page text)}. A page that does not load gives (None, error)."""
+    from playwright.sync_api import sync_playwright
+
+    out = {}
+    with sync_playwright() as p:
+        browser = W.launch_browser(p)
+        try:
+            for source in sources:
+                page = browser.new_page()
+                page.route("**/*", lambda route: route.abort()
+                           if route.request.resource_type in ("image", "font", "media") else route.continue_())
+                try:
+                    page.goto(SOURCES[source]["url"], wait_until="domcontentloaded", timeout=45000)
+                    # the list is filled a moment later: wait for a count like "8/12" or the "no events" text
+                    try:
+                        page.wait_for_function(
+                            "document.body && (/\\d+\\s*\\/\\s*\\d+/.test(document.body.innerText) || "
+                            "/no (events|tournaments)/i.test(document.body.innerText))", timeout=25000)
+                    except Exception:  # noqa: BLE001
+                        print(f"{SOURCES[source]['name']}: no events on the page after 25 s.")
+                    page.wait_for_timeout(1500)
+                    text = page.inner_text("body")
+                    cards = page.evaluate(CARDS_JS, source)
+                    out[source] = (cards, text)
+                except Exception as exc:  # noqa: BLE001
+                    out[source] = (None, f"{type(exc).__name__}: {str(exc).splitlines()[0][:100]}")
+                finally:
+                    page.close()
+        finally:
+            browser.close()
+    return out
+
+
+# ---- memory ---------------------------------------------------------------------------------------
+def load(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def save(path, data):
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def due(now):
+    """True when the last read is at least every_min minutes old (the Sun Set workflow runs every 5 minutes)."""
+    try:
+        last = dt.datetime.fromisoformat(LAST_FILE.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return True
+    return (now - last).total_seconds() >= EVERY_MIN * 60 - 30
+
+
+def tidy_sent(sent, today):
+    """Alerts of events that are over: deleted (or shortened when Telegram no longer allows deleting)."""
+    keep = []
+    for m in sent if isinstance(sent, list) else []:
+        if m.get("day") and m["day"] < today.isoformat():
+            W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'event'))}</s> · over")
+        else:
+            keep.append(m)
+    return keep
+
+
+def send_alert(source, text, url):
+    if not (os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")):
+        print("Telegram is not configured, alert only printed:\n" + text)
+        return True
+    return W.send(text, "alerts", buttons=[[(SOURCES[source]["button"], url or SOURCES[source]["url"])]])
+
+
+def main(now=None, pages=None):
+    W.prepare_state()
+    now = now or dt.datetime.now(TZ)
+    if W.muted("community"):
+        print("PadelBlast & Zii Padel are muted. Nothing checked.")
+        return 0
+    if pages is None and not due(now):
+        print(f"Read less than {EVERY_MIN} minutes ago, nothing to do.")
+        return 0
+    pages = pages if pages is not None else read_pages(list(SOURCES))
+    LAST_FILE.write_text(now.isoformat(timespec="seconds") + "\n", encoding="utf-8")
+    state = load(STATE_FILE, {})
+    sent = tidy_sent(load(SENT_FILE, []), now.date())
+    failed = False
+    for source, (cards, text) in pages.items():
+        name = SOURCES[source]["name"]
+        if cards is None:
+            print(f"{name}: page did not load ({text}).")
+            W.health_report(source, False, text)
+            failed = True
+            continue
+        events = parse_cards(source, cards, now.date())
+        if not events and not EMPTY[source].search(text or ""):
+            print(f"{name}: no events found. First lines: " + " | ".join(lines_of(text)[:12])[:500])
+            W.health_report(source, False, "no events found on the page")
+            failed = True
+            continue
+        W.health_report(source, True)
+        print(f"{name}: {len(events)} events read.")
+        old = state.get(source)
+        if old is None:
+            state[source] = events
+            print(f"{name}: first run, list saved, no alert.")
+            continue
+        ok = True
+        for kind, key, ev in changes(source, events, old, now):
+            text_ = alert_text(source, kind, ev, old.get(key))
+            print(text_ + "\n")
+            mid = send_alert(source, text_, ev.get("url"))
+            if not mid:
+                ok = False                              # Telegram did not take it: keep the old state for this one
+                events[key] = old.get(key) or {**ev, "open": False}
+                continue
+            if mid is not True:
+                sent.append({"mid": mid, "day": ev["day"], "label": f"{SOURCES[source]['name']} · {ev['title']}",
+                             "sent": W.now_utc().isoformat(timespec="seconds")})
+        # an event that is no longer listed is remembered until its day: if it comes back, no second alert
+        state[source] = {**{k: v for k, v in old.items() if v.get("day", "") >= now.date().isoformat()}, **events}
+        failed = failed or not ok
+    save(STATE_FILE, state)
+    save(SENT_FILE, sent)
+    return 3 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(W.run_main("PadelBlast & Zii Padel", main))

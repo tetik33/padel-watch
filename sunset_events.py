@@ -1,0 +1,348 @@
+import datetime as dt
+import html
+import json
+import os
+import pathlib
+import re
+import sys
+from zoneinfo import ZoneInfo
+
+import shared as W
+
+URL = W.get("sunset", "url", "https://sunsetpadel.at/events")   # settings: config.toml
+SNAP = W.state_file("sunset_events.txt")
+TZ = ZoneInfo("Europe/Vienna")
+
+
+def set_output(name, value):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as f:
+        if "\n" in value:
+            f.write(f"{name}<<EOF_{name.upper()}\n{value}\nEOF_{name.upper()}\n")
+        else:
+            f.write(f"{name}={value}\n")
+
+
+def parse_events(text):
+    """Returns {title: info} for the 'Upcoming Events' section, or None if the page looks wrong."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    if len(lines) < 5 or "Upcoming Events" not in lines:
+        return None
+    start = lines.index("Upcoming Events")
+    end = lines.index("Past Events", start) if "Past Events" in lines[start:] else len(lines)
+    section = lines[start + 1:end]
+
+    # Each event: title, date line, location, description, "N / M participants", price.
+    date_idx = [
+        i for i in range(1, len(section))
+        if "(Austria)" in section[i] and " at " in section[i]
+    ]
+    events = {}
+    for n, i in enumerate(date_idx):
+        stop = date_idx[n + 1] - 1 if n + 1 < len(date_idx) else len(section)
+        info = {
+            "when": section[i].split(" (Austria)")[0].strip(),
+            "where": "",
+            "count": None,
+            "cap": None,
+            "price": "",
+        }
+        if i + 1 < stop and len(section[i + 1]) <= 60:
+            info["where"] = section[i + 1]
+        for j in range(i + 1, stop):
+            m = re.search(r"(\d+)\s*/\s*(\d+)\s*participants", section[j])
+            if m:
+                info["count"], info["cap"] = int(m.group(1)), int(m.group(2))
+                if j + 1 < stop and re.match(r"^[\d.,]+\s*€$", section[j + 1]):
+                    info["price"] = section[j + 1]
+                break
+        events[section[i - 1]] = info
+    return events
+
+
+def load_old():
+    """Previous snapshot: lines look like 'Title | 20 / 45'. None on the first run."""
+    if not SNAP.exists():
+        return None
+    old = {}
+    for l in SNAP.read_text(encoding="utf-8").splitlines():
+        if not l.strip():
+            continue
+        t, _, rest = l.partition(" | ")
+        m = re.match(r"(\d+) / (\d+)", rest)
+        old[t] = (int(m.group(1)), int(m.group(2))) if m else None
+    return old
+
+
+MAX_EVENT_LINES = 40
+# "full" (default): a spot alert only when a FULL event gets a free spot (someone left, or places were added).
+# "any": an alert whenever the number of participants goes down (the old behaviour, many small alerts).
+SPOT_ALERTS = W.get("sunset", "spot_alerts", "full")
+CONDITIONS = ("new event · a full event gets a free spot" if SPOT_ALERTS != "any"
+              else "new event · fewer participants than before")
+
+
+def event_line(title, e):
+    c, cap = e["count"], e["cap"]
+    return f"{title} ({c} / {cap} participants)" if c is not None else title
+
+
+def spot_change(old, count, cap):
+    """The alert line for a freed spot, or None. old = (count, cap) from the last run."""
+    if old is None or count is None or cap is None:
+        return None
+    oc, ocap = old
+    if SPOT_ALERTS == "any":
+        return f"🔻 {oc} -> {count} / {cap}" if count < oc else None
+    if oc >= ocap and count < cap:                 # it was full, now there is room
+        free = cap - count
+        why = f"{ocap} -> {cap} places" if cap > ocap else f"{oc} -> {count} participants"
+        return f"🟢 {free} spot{'s' if free > 1 else ''} free ({count} / {cap}, {why})"
+    return None
+
+
+def build_changes(events, old, now=None):
+    """Returns (title, message) or None when nothing worth an alert changed.
+
+    Layout: checking time and conditions, then the changes (new events,
+    free spots in full events), then all other current events, then a data check.
+    """
+    now = now or dt.datetime.now(TZ)
+    new_lines, spot_lines, changed = [], [], set()
+    for t, e in events.items():
+        if t not in old:
+            new_lines.append("🆕 " + event_line(t, e))
+            changed.add(t)
+            continue
+        line = spot_change(old[t], e["count"], e["cap"])
+        if line:
+            spot_lines.append(f"{t}: {line}")
+            changed.add(t)
+    if not new_lines and not spot_lines:
+        return None
+
+    others = [event_line(t, e) for t, e in events.items() if t not in changed]
+    sections = ["\n".join([
+        f"🕒 Execution time of the agent: {now:%d.%m.%Y %H:%M}",
+        f"📋 Conditions for notification: {CONDITIONS}",
+    ])]
+    if new_lines:
+        sections.append("\n".join(["🆕 NEW EVENTS SINCE LAST RUN", ""] + new_lines))
+    if spot_lines:
+        head = "🟢 FREE SPOTS IN FULL EVENTS" if SPOT_ALERTS != "any" else "🔻 PARTICIPANTS DOWN SINCE LAST RUN"
+        sections.append("\n".join([head, ""] + spot_lines))
+    if others:
+        sections.append("\n".join(["♻️ OTHER CURRENT EVENTS (no change)", ""] + others))
+    sections.append("\n".join([
+        "🔎 EVENTS CHECKED",
+        "",
+        f"{len(events)} upcoming events read from sunsetpadel.at/events (last run: {len(old)})",
+    ]))
+
+    parts = []
+    if new_lines:
+        parts.append(f"{len(new_lines)} new event" + ("s" if len(new_lines) > 1 else ""))
+    if spot_lines:
+        parts.append(f"{len(spot_lines)} event" + ("s" if len(spot_lines) > 1 else "") + " with a free spot")
+    title = "Sun Set Padel: " + ", ".join(parts)
+
+    message = "\n\n".join(sections)
+    lines = message.split("\n")
+    if len(lines) > MAX_EVENT_LINES + 12:
+        message = "\n".join(lines[:MAX_EVENT_LINES + 12]) + "\n..."
+    return title, message
+
+
+SENT_FILE = W.state_file("sunset_messages.json")    # alerts sent: removed when their day is over
+
+
+def event_day(title, e, today):
+    """The day of an event from its date line or title ('Ladies Night 03.12'), or None."""
+    for text in (e.get("when", ""), title):
+        m = re.search(r"\b(\d{1,2})\.(\d{1,2})\.?(\d{4})?", text or "")
+        if m:
+            try:
+                d = dt.date(int(m.group(3) or today.year), int(m.group(2)), int(m.group(1)))
+                return d if m.group(3) or d >= today - dt.timedelta(days=30) else d.replace(year=d.year + 1)
+            except ValueError:
+                pass
+    return None
+
+
+def alert_items(events, old):
+    """One short message per event that is new or got a free spot: [(label, html text, day)]."""
+    out, today = [], dt.datetime.now(TZ).date()
+    for t, e in events.items():
+        when = html.escape(e.get("when") or "")
+        where = f"at {html.escape(e['where'])}" if e.get("where") else ""
+        c, cap = e["count"], e["cap"]
+        if t not in old:
+            spots = f"{cap} spots · {c} taken" if c is not None else ""
+            body = ["<b>SUN SET · NEW EVENT</b>", f"<b>{html.escape(t)}</b>", when, spots, where]
+        elif spot_change(old[t], c, cap):
+            oc, ocap = old[t]
+            free = cap - c
+            why = f"{ocap} → {cap} places" if cap > ocap else f"now {c} / {cap}"
+            body = ["<b>SUN SET · SPOT FREE</b>", f"<b>{html.escape(t)}</b>", when,
+                    f"{free} spot{'s' if free > 1 else ''} free · it was full ({why})", where]
+        else:
+            continue
+        out.append((t, "\n".join(x for x in body if x), event_day(t, e, today)))
+    return out
+
+
+def tidy_sent(today):
+    """Alerts of events that are over: deleted (or shortened when Telegram no longer allows deleting)."""
+    try:
+        sent = json.loads(SENT_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sent = []
+    keep = []
+    for m in sent if isinstance(sent, list) else []:
+        if m.get("day") and m["day"] < today.isoformat():
+            W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'Sun Set event'))}</s> · over")
+        else:
+            keep.append(m)
+    return keep
+
+
+def save_sent(sent):
+    SENT_FILE.parent.mkdir(exist_ok=True)
+    SENT_FILE.write_text(json.dumps(sent, indent=1) + "\n", encoding="utf-8")
+
+
+def send_alert(title, text):
+    """Sends one alert into the Live alerts topic, with a button to the events page.
+    Returns its message id, True when Telegram is not set up (only printed), or None when it failed."""
+    if not (os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")):
+        print("Telegram is not configured, alert only printed:\n" + text)
+        return True
+    return W.send(text[:4000], "alerts", buttons=[[("Book on sunsetpadel.at", URL)]])
+
+
+LAST_TITLE = ""
+
+
+def describe_page(text):
+    """What the page showed, for the log, when no events were found (public text only)."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    low = text.lower()
+    hint = next((name for key, name in (("just a moment", "a 'checking your browser' page (bot protection)"),
+                                        ("cloudflare", "a Cloudflare page"), ("captcha", "a captcha"),
+                                        ("access denied", "'access denied'"), ("403", "an error 403"),
+                                        ("maintenance", "a maintenance page"), ("wartung", "a maintenance page"),
+                                        ("upcoming events", "the events page, but without events"))
+                 if key in low), None)
+    return (f"page title: {LAST_TITLE!r} · {len(text)} characters · {len(lines)} lines"
+            + (f" · looks like {hint}" if hint else "")
+            + "\nfirst lines: " + " | ".join(lines[:12])[:600])
+
+
+def read_page():
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = W.launch_browser(p)
+        try:
+            page = browser.new_page()
+            # Skip images, fonts and videos: we only need the text, and this
+            # keeps the load on the website small.
+            page.route(
+                "**/*",
+                lambda route: route.abort()
+                if route.request.resource_type in ("image", "font", "media")
+                else route.continue_(),
+            )
+            # A connection or certificate hiccup on the website's side is retried once after 20 seconds.
+            # Certificate errors are never ignored: a page with a wrong certificate is not read.
+            for attempt in (1, 2):
+                try:
+                    page.goto(URL, wait_until="networkidle")
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    if attempt == 2 or "net::ERR_" not in str(exc):
+                        raise
+                    print(f"Website did not load ({str(exc).splitlines()[0][:90]}), trying again in 20 s.")
+                    page.wait_for_timeout(20000)
+            # The events are filled in a moment after the page itself: wait until they are there
+            # (at most 20 seconds), instead of a fixed 3 seconds.
+            try:
+                page.wait_for_function("document.body && /participants/i.test(document.body.innerText)",
+                                       timeout=20000)
+            except Exception:  # noqa: BLE001
+                print("No 'participants' text after 20 s.")
+            page.wait_for_timeout(1000)
+            text = page.inner_text("body")
+            global LAST_TITLE
+            LAST_TITLE = page.title()
+            return text
+        finally:
+            browser.close()
+
+
+def main():
+    W.prepare_state()
+    until = W.muted("sunset")
+    if until:   # muted from the Telegram menu: nothing is checked or saved, so you get the news after the mute
+        print(f"Muted until {until.astimezone(TZ):%a %d.%m. %H:%M} Vienna time. Nothing checked.")
+        set_output("changed", "false")
+        return
+    try:
+        text = read_page()
+    except Exception as exc:  # noqa: BLE001
+        W.health_report("sunset", False, f"{type(exc).__name__}: {str(exc)[:80]}")
+        raise
+
+    events = parse_events(text)
+    if events is None:
+        # Fail loudly (a failed run is marked in the status message) if the page looks broken.
+        print("Page looks empty or changed, the script may need a fix.")
+        print("What the page showed -> " + describe_page(text))
+        W.health_report("sunset", False, "no events found on the page")
+        sys.exit(2)
+    W.health_report("sunset", True)
+
+    old = load_old()
+    out = []
+    for t, e in events.items():
+        out.append(f"{t} | {e['count']} / {e['cap']}" if e["count"] is not None else f"{t} | ?")
+
+    def save_snapshot():
+        SNAP.parent.mkdir(exist_ok=True)
+        SNAP.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+    if old is None:
+        save_snapshot()
+        print("First run: baseline saved, no alert.")
+        set_output("changed", "false")
+        return
+
+    sent = tidy_sent(dt.datetime.now(TZ).date())
+    result = build_changes(events, old)
+    if result:
+        title, message = result
+        print(title)
+        print(message)
+        # The new list is saved only AFTER Telegram took the alerts: if sending fails, the next run tries again.
+        for label, text, day in alert_items(events, old):
+            mid = send_alert(label, text)
+            if not mid:
+                save_sent(sent)
+                set_output("changed", "false")
+                print("Telegram did not take the alert. The old list is kept, so the next run sends it again.")
+                sys.exit(3)
+            if mid is not True:
+                sent.append({"mid": mid, "day": day.isoformat() if day else "", "label": label,
+                             "sent": W.now_utc().isoformat(timespec="seconds")})
+        set_output("changed", "true")
+    else:
+        print("No changes worth an alert. Events listed:", len(events))
+        set_output("changed", "false")
+    save_sent(sent)
+    save_snapshot()
+
+
+if __name__ == "__main__":
+    W.run_main("Sun Set events", main)   # a crash is explained in plain words on GitHub
