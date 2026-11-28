@@ -1,5 +1,10 @@
 {
  "open": {
+  "wa_down": {
+   "note": 661,
+   "pending": false,
+   "since": "2026-11-28T20:55:22+00:00"
+  },
   "zii": {
    "note": 638,
    "pending": false,
