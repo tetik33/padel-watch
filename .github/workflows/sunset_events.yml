@@ -1,0 +1,49 @@
+name: Watch events
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"   # backup schedule, every 30 minutes
+  workflow_dispatch:         # lets cron-job.org and you start it
+
+concurrency:
+  group: events
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10          # a stuck run is stopped instead of blocking the next checks
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install browser
+        run: |
+          pip install playwright
+          # GitHub already has Google Chrome installed; only download a browser if it is missing
+          command -v google-chrome >/dev/null || playwright install chromium
+
+      - name: Check page and send the alert
+        id: check
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}   # the alert is sent by the program itself
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python sunset_events.py
+
+      - name: PadelBlast and Zii Padel
+        continue-on-error: true         # a problem there never stops the Sun Set check (it shows in the bot's problems)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python community_events.py
+
+      - name: Save snapshot
+        if: success() || failure()      # also after a failed check, so the "page looks different" counter is kept
+        # saves the memory files; if another run saved at the same moment, our change goes on top of the newest version
+        run: python3 -c "import shared; shared.save_files('Update snapshot', ['state/sunset_events.txt', 'state/health_sunset.txt', 'state/sunset_messages.json', 'state/community_events.json', 'state/community_messages.json', 'state/community_last.txt', 'state/health_padelblast.txt', 'state/health_zii.txt'])"
