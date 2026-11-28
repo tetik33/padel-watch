@@ -1,0 +1,10 @@
+{
+ "open": {
+  "late_events": {
+   "note": 630,
+   "pending": false,
+   "since": "2026-11-28T20:25:22+00:00"
+  }
+ },
+ "wa_down_since": "2026-11-28T20:25:22+00:00"
+}
