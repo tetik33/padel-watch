@@ -43,7 +43,25 @@ calls.clear()
 L.say("x", topic="week")
 check(calls[-1][1]["message_thread_id"] == topics["week"], "reply into the Plan my week topic")
 L.say("x")
-check(calls[-1][1].get("message_thread_id") is None, "no topic -> normal chat")
+check(calls[-1][1].get("message_thread_id") == topics["status"], "no topic named -> Status & problems")
+# a button tap in "New chat" opens its own topic: the command is read, the extra topic deleted
+import time as _t
+UPD = {"v": []}
+def fake_tg2(method, **p):
+    calls.append((method, p))
+    if method == "getUpdates":
+        return {"result": UPD["v"]} if p.get("timeout") is not None and p.get("offset") is None else {"result": []}
+    return {"result": {"message_id": 9}}
+L.tg = fake_tg2
+UPD["v"] = [{"update_id": 5, "message": {"message_id": 70, "chat": {"id": 1}, "date": int(_t.time()),
+            "message_thread_id": 900, "is_topic_message": True, "from": {"is_bot": False}, "text": "🏆 Tournaments"}},
+            {"update_id": 6, "message": {"message_id": 71, "chat": {"id": 1}, "date": int(_t.time()),
+            "message_thread_id": topics["week"], "from": {"is_bot": False}, "text": "🗓 Plan next week"}}]
+calls.clear()
+cmds, _ = L.read_commands()
+deleted = [p["message_thread_id"] for m, p in calls if m == "deleteForumTopic"]
+check(cmds == ["padel_events", "check"] and deleted == [900], "tap in New chat: understood, its extra topic removed, own topics kept")
+L.tg = fake_tg
 # a topic Telegram refuses is made again at the next run
 L.BROKEN.add(topics["urgent"]); calls.clear()
 L.ensure_topics()
