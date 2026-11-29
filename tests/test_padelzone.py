@@ -58,12 +58,12 @@ BLOCKED.add(85272)
 t = P.check_all(NOW, S)
 print(t); print("=" * 70)
 # ---- Plan my week (check): one line per evening, courts in brackets, into the "week" topic
-assert t.startswith("<b>FREE COURTS · PADELZONE (FROM IPHONE)</b>") and TOPICS[-1] == "week"
-assert "<b>Wed 25.11</b>  " in t and "Sat 28.11" not in t, "Mon-Thu only"
-assert '<a href="https://www.eversports.at/sb/padelzone-wien-or-vienna-sporthotel">Sporthotel</a> 18–22 (Court 2, 5)' in t
-assert "Farther: Hagenbrunn Thu 26.11 20–22 (Court 3)" in t, t
-assert "⚠️ not read: Stockerau" in t
-assert "<b>THIS WEEK</b>" in t and "<b>NEXT WEEK</b>" in t and "nothing free" in t
+assert t.startswith("🗓 <b>PLAN MY WEEK · PADELZONE</b> <i>(iPhone)</i>") and TOPICS[-1] == "week"
+assert "📅 <b><u>Wed 25.11</u></b>\n" in t and "Sat 28.11" not in t, "Mon-Thu only"
+assert '  🟢 <b>18–22</b>  <a href="https://www.eversports.at/sb/padelzone-wien-or-vienna-sporthotel">Sporthotel</a> (1030) · Court 2, 5' in t
+assert "🚗 <b>Other further away locations:</b>\n  • Hagenbrunn (2102) Thu 26.11 20–22" in t, t
+assert "not read: Stockerau" in t
+assert "━━━━ 📍 THIS WEEK ━━━━" in t and "━━━━ 📍 NEXT WEEK ━━━━" in t and "nothing free" in t
 assert sorted({d for f, d in CALLS if f == 84958}) == [dt.date(2026, 11, 25), dt.date(2026, 12, 2), dt.date(2026, 12, 9)], CALLS
 assert "07–24" not in t, "outdoor courts never show"
 first_overview = P.load_state()["overview"]["mid"]
@@ -75,9 +75,9 @@ deleted.clear()
 sent.clear(); TOPICS.clear()
 P.urgent_on(["days=3"], NOW, S)
 u = sent[-1]; print(u); print("=" * 70)
-assert len(sent) == 1 and u.startswith("<b>LIVE BOARD · PADELZONE (FROM IPHONE)</b>") and TOPICS == ["urgent"]
-assert "<b>TODAY · WED 25.11</b>" in u and "<b>TOMORROW · THU 26.11</b>" in u and "Sporthotel</a> 18–23:30 (Court 2, 5)" in u
-assert "nothing free" in u and "⚠️ not read: Stockerau" in u and "🆕" not in u
+assert len(sent) == 1 and u.startswith("🚨 <b>URGENT · PADELZONE</b> <i>(iPhone)</i>") and TOPICS == ["urgent"]
+assert "🔴 <b><u>TODAY · Wed 25.11</u></b>" in u and "🟠 <b><u>TOMORROW · Thu 26.11</u></b>" in u and "<b>18–23:30</b>  <a" in u and "Sporthotel</a> (1030) · Court 2, 5" in u
+assert "nothing free" in u and "not read: Stockerau" in u and "🆕" not in u
 board = P.load_state()["board"]["mid"]
 # nothing new: the board is edited, nothing sent
 sent.clear(); edits.clear()
@@ -90,8 +90,8 @@ assert sent == [], "far club alone: no ping"
 # a main club frees up: ONE short ping with a Book button, and 🆕 on the board
 free(78472, 99443, "2026-11-27", range(9, 11))
 P.urgent_run(NOW + dt.timedelta(minutes=90), S)
-assert len(sent) == 1 and sent[0].startswith("<b>🆕 NEW FREE COURT</b>\n<b>Floridsdorf · Fri 27.11 9–11</b>"), sent
-assert BUTTONS[-1][0][0][0] == "Book Floridsdorf" and "Floridsdorf</a> 9–11 (Court 2) 🆕" in edits[-1][1]
+assert len(sent) == 1 and sent[0].startswith("🆕🎾 <b>NEW FREE COURT</b>\n<b>Floridsdorf (1210) · Fri 27.11 9–11</b>"), sent
+assert BUTTONS[-1][0][0][0] == "📲 Book Floridsdorf" and "<b>9–11</b>  <a" in edits[-1][1] and "Floridsdorf</a> (1210) · Court 2  🆕" in edits[-1][1]
 ping = P.load_state()["board"]["pings"][0]["mid"]
 # the court is booked again: the ping disappears
 FREE.difference_update({(78472, 99443, "2026-11-27", h) for h in range(9, 11)}); sent.clear()
@@ -102,7 +102,7 @@ free(84958, 116223, "2026-11-26", range(14, 17)); FAIL["v"] = True; sent.clear()
 P.urgent_run(NOW + dt.timedelta(minutes=150), S)
 FAIL["v"] = False
 P.urgent_run(NOW + dt.timedelta(minutes=180), S)
-assert len(sent) == 1 and "Sporthotel · tomorrow 14–17" in sent[0], sent
+assert len(sent) == 1 and "Sporthotel (1030) · TOMORROW 14–17" in sent[0], sent
 sent.clear(); P.urgent_run(NOW + dt.timedelta(minutes=210), S)
 assert sent == [], "not sent twice"
 # quiet hours
@@ -110,7 +110,7 @@ free(84958, 116222, "2026-11-26", range(7, 12)); sent.clear()
 P.urgent_run(dt.datetime(2026, 11, 25, 23, 30), S)
 assert sent == [], "quiet at night"
 P.urgent_run(dt.datetime(2026, 11, 26, 7, 5), S)
-assert sent and all("NEW FREE COURT" in x for x in sent) and any("Sporthotel · today" in x for x in sent), "morning run pings what is new"
+assert sent and all("NEW FREE COURT" in x for x in sent) and any("Sporthotel (1030) · TODAY" in x for x in sent), "morning run pings what is new"
 # OFF: the board says stopped, the pings are removed
 pings = [p["mid"] for p in P.load_state()["board"]["pings"]]; deleted.clear(); edits.clear()
 P.urgent_off()
@@ -153,7 +153,7 @@ assert P.urgent_run(NOW, S) is None and sent == []
 # bot switched on -> the phone takes it over and sends its live board
 TG["flag"] = {"on": True, "key": "k1", "since": NOW, "opts": ["days=3"], "pause": None}
 P.urgent_run(NOW, S)
-assert len(sent) == 1 and sent[0].startswith("<b>LIVE BOARD · PADELZONE"), sent
+assert len(sent) == 1 and sent[0].startswith("🚨 <b>URGENT · PADELZONE"), sent
 assert P.load_state()["urgent"]["source"] == "telegram"
 sent.clear(); P.urgent_run(NOW + dt.timedelta(minutes=30), S); assert sent == []
 # muted in Telegram: no check
