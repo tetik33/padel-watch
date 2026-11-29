@@ -260,7 +260,7 @@ def wiz_start(st, first, last):
         opts.append("main")
     flag = read_flag()
     if flag and flag["opts"] == opts:
-        say(f"🚨 Urgent mode is already on with these settings ({opts_text(opts)}).")
+        say(f"🚨 Urgent mode is already on with these settings ({opts_text(opts)}).", topic="urgent")
         return False
     set_urgent(True, opts)
     dispatch("urgent")
@@ -492,8 +492,8 @@ def tg(method, **params):
             time.sleep(2 * (attempt + 1))
     raise err
 
-def say(text, markup=None, topic=None, html_mode=False):
-    """Sends a reply into a topic. Returns its message id, or None."""
+def say(text, markup=None, topic="status", html_mode=False):
+    """Sends a reply into a topic (Status & problems unless another is named). Returns its message id, or None."""
     try:
         res = tg("sendMessage", chat_id=CHAT, text=text, reply_markup=markup or keyboard(),
                  message_thread_id=W.topic(topic), parse_mode="HTML" if html_mode else None,
@@ -623,7 +623,7 @@ def events_text():
     out += ["", "https://sunsetpadel.at/events"]
     return "\n".join(out)
 
-def say_html(text, topic=None):
+def say_html(text, topic="status"):
     return say(text, topic=topic, html_mode=True)
 
 def meetup_fetch(timeout=15):
@@ -897,7 +897,7 @@ def finish_board(reason):
     """The urgent search ended: the live board says so, the 'new court' messages are removed."""
     st = _json_read(BOARD_FILE)
     if st.get("board"):
-        W.edit(st["board"], f"<b>LIVE BOARD</b>\n{html.escape(reason)}", buttons=[])
+        W.edit(st["board"], f"🚨 <b>URGENT · PADELDOME &amp; MORE</b>\n{html.escape(reason)}", buttons=[])
     for p in st.get("pings", []):
         W.retire(p.get("mid"), p.get("sent"), f"<s>{html.escape(p.get('label', 'free court'))}</s> · search ended")
 
@@ -941,6 +941,9 @@ def read_commands(wait=0):
         m = u.get("message") or {}
         if str(m.get("chat", {}).get("id")) != str(CHAT):
             continue
+        thread = m.get("message_thread_id")
+        if thread and not (m.get("from") or {}).get("is_bot") and int(thread) not in set(W.topics().values()):
+            STRAY.add(int(thread))   # a tap in "New chat" opened a topic of its own: answered elsewhere, then removed
         if now - m.get("date", 0) > MAX_AGE_SEC:
             continue
         text = norm(m.get("text"))
@@ -951,7 +954,23 @@ def read_commands(wait=0):
             other = True
     if updates:
         tg("getUpdates", offset=last_id + 1, limit=1, timeout=0)
+    remove_stray_topics()
     return cmds, other
+
+
+STRAY = set()      # topics Telegram opened for a button tap in "New chat"
+
+
+def remove_stray_topics():
+    """Every message sent in "New chat" opens a new topic (named after the button). The bot answers in its own
+    five topics, so these extra topics are deleted (with the tap in them)."""
+    while STRAY:
+        t = STRAY.pop()
+        try:
+            tg("deleteForumTopic", chat_id=CHAT, message_thread_id=t)
+            print(f"Removed the extra topic {t} (opened by a button tap).")
+        except Exception as exc:  # noqa: BLE001
+            print(f"WARNING: could not remove the extra topic {t} ({type(exc).__name__}).")
 
 def run_times(workflow):
     runs = gh(f"actions/workflows/{workflow}/runs?per_page=8").get("workflow_runs", [])
@@ -1531,7 +1550,7 @@ def process(cmds, other):
             elif cmd == "extend":
                 flag = read_flag()
                 if not flag:
-                    say("Urgent mode is not running.")
+                    say("Urgent mode is not running.", topic="urgent")
                 else:
                     write_flag(True, flag["opts"], pause=flag["pause"], message="Urgent mode extended")
                     ends = vienna(dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=URGENT_MAX_HOURS))
@@ -1545,12 +1564,12 @@ def process(cmds, other):
                 mute_send_menu()
             elif cmd == "whatsapp_summary":
                 if not wa_configured():
-                    say("⚪ WhatsApp bridge is not connected (secrets WISPBYTE_URL / WISPBYTE_KEY missing).")
+                    say("⚪ WhatsApp bridge is not connected (secrets WISPBYTE_URL / WISPBYTE_KEY missing).", topic="alerts")
                 else:
                     try:
                         data = wa_get("/summary")
                         if not data:
-                            say("No active WhatsApp games found right now.")
+                            say("No active WhatsApp games found right now.", topic="alerts")
                         else:
                             say_html(wa_summary(data), topic="alerts")
                     except WaCertError:
@@ -1558,7 +1577,7 @@ def process(cmds, other):
                             "See the pinned 'problems' message.")
                     except Exception as exc:
                         print(f"WARNING: WhatsApp summary failed ({type(exc).__name__}).")
-                        say("❌ Could not reach the WhatsApp server (offline, or the key does not match).")
+                        say("❌ Could not reach the WhatsApp server (offline, or the key does not match).", topic="alerts")
             elif cmd == "padel_events":
                 note = say("🏆 Reading the Padel-Austria tournaments…", topic="tournaments")
                 dispatch("report", EVENTS_WORKFLOW, note=note)
