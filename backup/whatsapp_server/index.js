@@ -61,13 +61,27 @@ function saveActive() {
     fs.renameSync(tmp, DATA_FILE);
 }
 
+// The last Telegram answer: shown in the bot's problems when Telegram refuses (e.g. an old bot token here).
+const tgHealth = { okAt: null, errorAt: null, error: '' };
 async function tgRequest(method, data, useTopic = true) {
     if (useTopic && method === 'sendMessage' && alertsTopic) data = { ...data, message_thread_id: alertsTopic };
+    const again = data._again; if (again) { data = { ...data }; delete data._again; }
     try {
         const res = await axios.post(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/${method}`, data, { timeout: 15000 });
+        tgHealth.okAt = new Date().toISOString();
         return res.data.result;
     } catch (e) {
         const why = e.response && e.response.data ? String(e.response.data.description || '') : e.message;
+        if (useTopic && /thread/i.test(why) && !again) {      // the topic was made new: read its number, try once more
+            await refreshTopic();
+            const retry = { ...data, _again: true };
+            delete retry.message_thread_id;
+            if (alertsTopic) return tgRequest(method, retry, true);
+        }
+        if (!/message to (edit|delete) not found|not modified/i.test(why)) {
+            tgHealth.errorAt = new Date().toISOString();
+            tgHealth.error = why.slice(0, 120);
+        }
         if (data.message_thread_id && /thread|topic/i.test(why)) {     // topic broken: the normal chat instead
             const rest = { ...data }; delete rest.message_thread_id;
             return tgRequest(method, rest, false);
@@ -95,7 +109,14 @@ async function retryPending() {
             chat_id: TELEGRAM_CHAT_ID, parse_mode: 'HTML', disable_web_page_preview: true,
             text: core.buildTelegramMessage({ senderName: entry.sender, groupName: entry.group, inviteLink: core.resolveLink(entry.link, entry.jid, entry.group, LINKS), text: entry.text, also: core.enrichEntry(entry, LINKS).also, needed: entry.needed })
         });
-        if (!res) return;                                          // still failing: try again next minute
+        if (!res) {
+            entry.tries = (entry.tries || 0) + 1;
+            // The token or the network: every post fails, try again next minute. Anything else (this one post):
+            // give up after 10 tries, so one bad post never blocks the others.
+            if (/unauthorized|not found|timeout|ENOTFOUND|ECONN|EAI_AGAIN|socket/i.test(tgHealth.error)) return;
+            if (entry.tries >= 10) { delete entry.pending; saveActive(); console.error('Gave up on a post Telegram does not take.'); }
+            continue;
+        }
         entry.tgMessageId = res.message_id;
         delete entry.pending;
         saveActive();
@@ -116,7 +137,7 @@ async function purge() {
         }
     }
     saveActive();
-    if (removed.length) console.log(`Removed ${removed.length} request(s) older than 48 hours.`);
+    if (removed.length) console.log(`Removed ${removed.length} request(s) that are over.`);
 }
 
 // After the quiet hours: everything that arrived meanwhile goes out as ONE message.
@@ -220,7 +241,7 @@ async function startBot() {
             }
         }
 
-        const reason = core.skipReason(text, settings, nowMs);
+        const reason = core.skipReason(text, { ...settings, urgent: core.urgentWindow(URGENT_TEXT, nowMs) }, nowMs);
         if (reason) {
             const p = core.parsePost(text, nowMs);
             if (reason !== 'no player request' || p.place || p.level || p.time) logIgnored(text, await groupName(sock, jid), reason);
@@ -341,8 +362,22 @@ async function startBot() {
 
 // The web address read by the Telegram listener: every request must carry a valid signature (see core.js),
 // and the connection is encrypted (HTTPS) with a certificate made here once (tls_key.pem + tls_cert.pem).
-const info = () => ({ whatsapp: waState, queued: queuedEntries().length });
-const handler = core.createHandler(() => API_KEY, () => core.enrichAll(activeMessages, LINKS), undefined, info);
+let iphone = readJson('iphone.json', null);      // the iPhone's last Padelzone check
+const onIphone = (kind, nowMs, v) => {
+    iphone = { at: new Date(nowMs).toISOString(), kind, v: v || null };
+    try { fs.writeFileSync(path.join(__dirname, 'iphone.json'), JSON.stringify(iphone)); } catch (e) { /* not important */ }
+};
+// The stamp of each file here (compared by the bot with versions.txt: a file not uploaded shows in Status).
+const FILES = {};
+for (const f of ['core.js', 'index.js']) {
+    try {
+        const data = fs.readFileSync(path.join(__dirname, f)).toString('latin1').replace(/\r/g, '');
+        FILES[f] = require('crypto').createHash('sha256').update(Buffer.from(data, 'latin1')).digest('hex').slice(0, 8);
+    } catch (e) { /* unknown */ }
+}
+const info = () => ({ files: FILES, whatsapp: waState, queued: queuedEntries().length, iphone, telegram: tgHealth,
+                      pending: Object.values(activeMessages).filter(e => e.pending).length });
+const handler = core.createHandler(() => API_KEY, () => core.enrichAll(activeMessages, LINKS), undefined, info, onIphone);
 function tlsFiles() {
     const keyFile = path.join(__dirname, 'tls_key.pem'), certFile = path.join(__dirname, 'tls_cert.pem');
     if (!fs.existsSync(keyFile) || !fs.existsSync(certFile)) {
@@ -371,8 +406,19 @@ process.on('uncaughtException', e => console.error('Uncaught error:', e && e.mes
 
 refreshTopic();
 setInterval(refreshTopic, 6 * 3600 * 1000);
+
+// The bot's Urgent search: while it is on, its days and times are sent too (read every 5 minutes).
+let URGENT_TEXT = '';
+async function refreshUrgent() {
+    try {
+        const r = await axios.get(TOPICS_URL.replace('topics.json', 'urgent_settings.txt') + '?t=' + Date.now(), { timeout: 15000 });
+        URGENT_TEXT = String(r.data || '');
+    } catch (e) { /* keep the last one */ }
+}
+refreshUrgent();
+setInterval(refreshUrgent, 5 * 60 * 1000);
 purge();
-setInterval(purge, 15 * 60 * 1000);
+setInterval(() => { purge().catch(e => console.error('Tidy failed:', e.message)); }, 10 * 60 * 1000);
 setInterval(() => { flushQueue().catch(e => console.error('Digest failed:', e.message)); }, 60 * 1000);
 setInterval(() => { retryPending().catch(e => console.error('Retry failed:', e.message)); }, 60 * 1000);
 setInterval(backupAuth, 6 * 3600 * 1000);

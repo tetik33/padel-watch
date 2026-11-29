@@ -26,7 +26,7 @@ function normalizeSettings(raw) {
 
 // ---------- time in Vienna ----------
 function viennaParts(ms) {
-    const f = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour12: false, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric' });
+    const f = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour12: false, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
     const o = {};
     for (const p of f.formatToParts(new Date(ms))) o[p.type] = Number(p.value);
     if (o.hour === 24) o.hour = 0;
@@ -76,6 +76,35 @@ const NOT_A_GAME = [
 const FEMALE = /\bdamen?\b|\bspielerin(nen)?\b|\bmitspielerin(nen)?\b|\bstarterin\b|\bfrau(en)?\b/i;
 const ANY_PLAYER = /spieler\s*[:/*(]\s*in|spieler(?!in)\w*|mitspieler(?!in)\w*|\bpersonen?\b|\bplayers?\b|\bleute\b|\bteam\b|\bjemand\b/i;
 
+// The bot's Urgent search (state/urgent_settings.txt on GitHub): "on <since> days=3 wd=1111111 from=7 to=21".
+// While it is on, games on its days and at its times are sent even when the normal rules would skip them.
+function urgentWindow(text, nowMs) {
+    const words = String(text || '').trim().split(/\s+/);
+    if (words[0] !== 'on') return null;
+    const since = Date.parse(words[1] || '');
+    if (!Number.isFinite(since) || nowMs - since > 48 * 3600 * 1000) return null;     // ends after 48 hours
+    const w = { days: 3, mask: '1111111', from: 0, to: 24 * 60 };
+    for (const word of words.slice(2)) {
+        const [k, v] = word.split('=');
+        if (k === 'days' && /^\d+$/.test(v)) w.days = Math.min(Number(v), 15);
+        else if (k === 'wd' && /^[01]{7}$/.test(v)) w.mask = v;
+        else if ((k === 'from' || k === 'to') && /^\d{1,2}(:\d{2})?$/.test(v)) {
+            const [h, m] = v.split(':').map(Number);
+            w[k] = h * 60 + (m || (k === 'to' && h >= 21 ? 30 : 0));
+        }
+    }
+    return w;
+}
+function inUrgent(w, p, nowMs) {
+    if (!w) return false;
+    const today = todayUtc(nowMs);
+    const day = p.day !== null ? p.day : today;
+    if (day < today || day >= today + w.days * 86400000) return false;
+    const wd = (new Date(day).getUTCDay() + 6) % 7;                       // the mask starts with Monday
+    if (w.mask[wd] !== '1') return false;
+    return !p.starts.length || p.starts.some(m => m >= w.from && m <= w.to);
+}
+
 // The reason a post is NOT sent, or null when it is a game that needs players.
 function skipReason(text, settings, nowMs) {
     const t = String(text);
@@ -87,6 +116,7 @@ function skipReason(text, settings, nowMs) {
     const lower = t.toLowerCase();
     if (settings.excludeWords && settings.excludeWords.some(w => lower.includes(w))) return 'excluded word';
     if (settings.includeWords && settings.includeWords.length && !settings.includeWords.some(w => lower.includes(w))) return 'missing include word';
+    if (inUrgent(settings.urgent, p, nowMs)) return null;                 // your Urgent search wants exactly this
     const day = p.day !== null ? p.day : todayUtc(nowMs);
     const wd = new Date(day).getUTCDay();
     if (settings.weekdays && settings.weekdays.size && p.day !== null && !settings.weekdays.has(wd)) return 'weekday not wanted';
@@ -332,14 +362,21 @@ function dayLabel(dayMs, nowMs) {
     const d = new Date(dayMs);
     return `${WD[d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
-// Requests whose game day is over (the Telegram message can go).
+// Requests that are over (the Telegram message can go): the game day has passed, the game started more than
+// 1 hour ago, or the post names neither a day nor a time and is older than 24 hours.
 function pastIds(active, nowMs) {
-    const n = viennaParts(nowMs === undefined ? Date.now() : nowMs);
+    nowMs = nowMs === undefined ? Date.now() : nowMs;
+    const n = viennaParts(nowMs);
     const today = Date.UTC(n.year, n.month - 1, n.day);
+    const nowMin = n.hour * 60 + (n.minute || 0);
     return Object.entries(active).filter(([, e]) => {
         const sent = (e.timestamp || 0) * 1000 || nowMs;
         const day = postDay(e.text || '', sent);
-        return day !== null && day < today;
+        const starts = postTimes(e.text || '').map(x => x.start).filter(x => x !== null);
+        const gameDay = day !== null ? day : (starts.length ? todayUtc(sent) : null);
+        if (gameDay !== null && gameDay < today) return true;
+        if (gameDay === today && starts.length && nowMin >= Math.max(...starts) + 60) return true;
+        return gameDay === null && nowMs - sent > 24 * 3600 * 1000;
     }).map(([id]) => id);
 }
 
@@ -475,7 +512,7 @@ function backupsToDelete(names, keep) {
 }
 
 // The web address the listener reads. Every path needs a valid signature; there is no open endpoint.
-function createHandler(getKey, getActive, nowFn, getInfo) {
+function createHandler(getKey, getActive, nowFn, getInfo, onIphone) {
     return (req, res) => {
         const path = String(req.url || '').split('?')[0];
         const now = nowFn ? nowFn() : Date.now();
@@ -491,12 +528,22 @@ function createHandler(getKey, getActive, nowFn, getInfo) {
         if (path === '/status') {
             const info = getInfo ? getInfo() : {};
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            return res.end(JSON.stringify({ status: 'online', activeGames: Object.keys(active).length, whatsapp: info.whatsapp || 'unknown', queued: info.queued || 0 }));
+            return res.end(JSON.stringify({ status: 'online', activeGames: Object.keys(active).length, whatsapp: info.whatsapp || 'unknown',
+                                            queued: info.queued || 0, iphone: info.iphone || null,
+                                            telegram: info.telegram || null, pending: info.pending || 0,
+                                            files: info.files || null }));
+        }
+        if (path === '/iphone') {          // the Padelzone check on the iPhone says it ran (shown in the bot's status)
+            const kind = (/[?&]kind=([a-z]{1,12})/.exec(String(req.url)) || [])[1] || 'check';
+            const v = (/[?&]v=([0-9a-f]{8})/.exec(String(req.url)) || [])[1] || null;   // which file the iPhone runs
+            if (onIphone) onIphone(kind, now, v);
+            res.writeHead(200, { 'Content-Type': 'text/plain' });
+            return res.end('ok');
         }
         res.writeHead(404, { 'Content-Type': 'text/plain' });
         res.end('Not found');
     };
 }
 
-module.exports = { parsePost, dayLabel, pastIds, unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters, skipReason, postTimes, postTime, postPlace, postLevel, neededCount, followUp, sameGame,
+module.exports = { parsePost, dayLabel, pastIds, unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters, skipReason, urgentWindow, inUrgent, postTimes, postTime, postPlace, postLevel, neededCount, followUp, sameGame,
     cleanText, tokens, similarity, findDuplicate, buildTelegramMessage, buildDigest, signature, verifyRequest, purgeExpired, stillShared, backupsToDelete, createHandler };
