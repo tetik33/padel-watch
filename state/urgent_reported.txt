@@ -66,5 +66,5 @@
 5175|2026-12-04|18:30|Platz 12 / Platz 13 / Platz 14 / Platz 15 / +1 more · 18:30-20:30
 5175|2026-12-04|19:30|Platz 12 / Platz 13 / Platz 14 / Platz 15 / +1 more · 19:30-21:30
 5175|2026-12-04|20:30|Platz 9 / Platz 11 / Platz 12 / Platz 13 / +3 more · 20:30-22:30
-5175|2026-12-05|17:30|Platz 9 / Platz 10 / Platz 11 / Platz 12 / +4 more · 17:30-19:30
-5175|2026-12-05|18:30|Platz 9 / Platz 10 / Platz 11 / Platz 12 / +4 more · 18:30-20:30
+5175|2026-12-05|17:30|Platz 9 / Platz 10 / Platz 12 / Platz 13 / +3 more · 17:30-19:30
+5175|2026-12-05|18:30|Platz 9 / Platz 10 / Platz 12 / Platz 13 / +3 more · 18:30-20:30
