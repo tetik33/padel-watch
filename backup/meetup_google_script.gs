@@ -337,7 +337,7 @@ function dayLabel(iso) {                                         // 2026-02-12 -
 
 function buildText(ev) {
   const title = ev.url ? "<a href=\"" + esc(ev.url) + "\">" + esc(ev.title) + "</a>" : esc(ev.title);
-  const lines = ["<b><u>🤝 MEETUP · new padel event</u></b>", ""];
+  const lines = ["🟦 <b>MEETUP · NEW EVENT</b>", ""];
   if (ev.date) lines.push("⏰ <b>" + dayLabel(ev.date) + (ev.time ? " " + ev.time : "") + "</b>");
   lines.push("🏆 <i>" + title + "</i>");
   const where = [ev.venue ? "📍 <b>" + esc(ev.venue) + "</b>" : "", ev.going ? "👥 " + esc(ev.going) + " going" : ""]
