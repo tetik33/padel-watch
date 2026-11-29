@@ -108,8 +108,7 @@ def keyboard():
     second = "🛑 Stop urgent check" if flag else "🚨 Urgent padel"
     rows = [["🗓 Plan next week", second],
             ["📱 WhatsApp summary", "🎾 Community events"],
-            ["🤝 Meetup events", "🏆 Tournaments"],
-            ["🔕 Mute"]]
+            ["🏆 Tournaments", "🔕 Mute"]]
     return json.dumps({
         "keyboard": [[{"text": t} for t in row] for row in rows],
         "resize_keyboard": True,
@@ -990,6 +989,8 @@ def read_commands(wait=0):
         text = norm(m.get("text"))
         if text in COMMANDS:
             cmds.append(COMMANDS[text])
+            if not (thread and int(thread) in STRAY) and m.get("message_id"):
+                TAPS.append(m["message_id"])     # the tap itself is deleted once the answer is there
         elif text:
             TEXTS.append(str(m.get("text")))
             other = True
@@ -1000,6 +1001,16 @@ def read_commands(wait=0):
 
 
 STRAY = set()      # topics Telegram opened for a button tap in "New chat"
+TAPS = []          # messages of button taps: deleted after the answer
+
+
+def remove_taps():
+    while TAPS:
+        mid = TAPS.pop()
+        try:
+            tg("deleteMessage", chat_id=CHAT, message_id=mid)
+        except Exception as exc:  # noqa: BLE001
+            print(f"WARNING: could not delete the tap message {mid} ({type(exc).__name__}).")
 
 
 def remove_stray_topics():
@@ -1689,6 +1700,7 @@ def process(cmds, other):
             print(f"ERROR: urgent check could not be started ({type(exc).__name__}).")
             failed = True
     update_status(force=bool(cmds) or bool(wiz_ops) or bool(RENEW) or bool(TEXTS))
+    remove_taps()
     return failed
 
 def main():
