@@ -91,8 +91,11 @@ def parse_padelblast(card, today):
           "place": "", "rating": "", "kind": "", "count": None, "cap": None, "unit": "players",
           "status": "", "url": card.get("href") or ""}
     rest = ls[di + 1:]
-    if rest and not re.match(r"(?i)rating", rest[0]):
-        ev["place"] = nice(re.sub(r",\s*(Vienna|Wien)$", "", rest[0]))
+    other = lambda l: not re.search(r"(?i)rating|•|€|^\d+\s*/\s*\d+|^teams$|registration|completed|cancel|closed|full", l) \
+        and len(l) > 3 and clean(l)
+    place = next((l for l in ls if re.search(r",\s*(Vienna|Wien)\b", l)), "") or next((l for l in rest if other(l)), "")
+    if place:
+        ev["place"] = nice(re.sub(r",\s*(Vienna|Wien)\b.*$", "", place))
     joined = "\n".join(rest)
     r = re.search(r"(?i)rating range:?\s*(\d+)\s*[-–]\s*(\d+)", joined)
     if r:
@@ -123,22 +126,33 @@ def padelblast_open(ev):
 
 
 # ---- Zii Padel cards ------------------------------------------------------------------------------
+# "Mon 30 Nov at 21:00 - 2h", also "Mon, Nov 30 at 9:00 PM - 3h 30m"
+ZII_DATE = re.compile(rf"{WD},?\s+(?:(?P<d1>\d{{1,2}})\s+(?P<m1>[A-Za-z]{{3}})[a-z]*\.?|(?P<m2>[A-Za-z]{{3}})[a-z]*\.?\s+(?P<d2>\d{{1,2}}))"
+                      r",?\s+(?:at\s+)?(?P<h>\d{1,2}):(?P<min>\d{2})\s*(?P<ap>[AaPp]\.?[Mm]\.?)?"
+                      r"(?:\s*[-–]\s*(?:(?P<lh>\d+)\s*h)?\s*(?:(?P<lm>\d+)\s*m(?:in)?)?)?")
+
+
 def parse_zii(card, today):
     """One card -> event dict, or None. Card text (from the page):
     Booking open / € 23,00 / MONDAY MADNESS 🏓 / (description) / Date / Mon 30 Nov at 21:00 - 2h /
     Location / Padeldome Erdberg / Players / 8/12 confirmed / Waitlist / 0/4 / … / View Details"""
     ls = lines_of(card.get("text"))
-    di = next((i for i, l in enumerate(ls) if re.search(rf"{WD}\s+\d{{1,2}}\s+[A-Za-z]{{3}}.*\bat\s+\d{{1,2}}:\d{{2}}", l)),
-              None)
+    di = next((i for i, l in enumerate(ls) if ZII_DATE.search(l)), None)
     if di is None:
         return None
-    m = re.search(rf"{WD}\s+(\d{{1,2}})\s+([A-Za-z]{{3}})[a-z]*\.?\s+at\s+(\d{{1,2}}:\d{{2}})"
-                  r"(?:\s*[-–]\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?)?", ls[di])
-    day = day_of(MONTHS.get(m.group(2).lower(), 0), int(m.group(1)), today)
+    m = ZII_DATE.search(ls[di])
+    mon = (m.group("m1") or m.group("m2")).lower()
+    day = day_of(MONTHS.get(mon, 0), int(m.group("d1") or m.group("d2")), today)
     if not day:
         return None
-    start = hm(m.group(3))
-    length = int(m.group(4) or 0) * 60 + int(m.group(5) or 0)
+    hh, mm = int(m.group("h")), m.group("min")
+    ampm = (m.group("ap") or "").lower()
+    if ampm == "pm" and hh < 12:
+        hh += 12
+    elif ampm == "am" and hh == 12:
+        hh = 0
+    start = f"{hh:02d}:{mm}"
+    length = int(m.group("lh") or 0) * 60 + int(m.group("lm") or 0)
     end = ""
     if length:
         e = int(start[:2]) * 60 + int(start[3:]) + length
@@ -278,7 +292,7 @@ def alert_text(source, kind, ev, before=None):
 # In the page: every smallest block that holds one event (a date line and a count), with its link.
 CARDS_JS = r"""(kind) => {
   const date = kind === 'zii'
-    ? /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*\s+\d{1,2}\s+[A-Za-z]{3}\w*\.?\s+at\s+\d{1,2}:\d{2}/g
+    ? /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,?\s+(\d{1,2}\s+[A-Za-z]{3}\w*\.?|[A-Za-z]{3}\w*\.?\s+\d{1,2}),?\s+(at\s+)?\d{1,2}:\d{2}/g
     : /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,?\s+[A-Za-z]{3}\w*\.?\s+\d{1,2},?\s+\d{1,2}:\d{2}/g;
   const dates = t => (t.match(date) || []).length;
   const want = t => dates(t) > 0 && /\d+\s*\/\s*\d+/.test(t);
@@ -312,7 +326,8 @@ def read_pages(sources):
         browser = W.launch_browser(p)
         try:
             for source in sources:
-                page = browser.new_page()
+                # Vienna time and European dates, like on your phone (GitHub runs in UTC with US settings)
+                page = browser.new_page(locale="en-GB", timezone_id="Europe/Vienna")
                 page.route("**/*", lambda route: route.abort()
                            if route.request.resource_type in ("image", "font", "media") else route.continue_())
                 try:
@@ -401,6 +416,10 @@ def main(now=None, pages=None):
         events = parse_cards(source, cards, now.date())
         if not events and not EMPTY[source].search(text or ""):
             print(f"{name}: no events found. First lines: " + " | ".join(lines_of(text)[:12])[:500])
+            # the public page text, saved so Claude can see what the page showed (no secrets in it)
+            W.state_file(f"debug_{source}.txt").write_text(
+                f"{now:%d.%m.%Y %H:%M} · {len(cards)} blocks found\n\n--- page ---\n{(text or '')[:6000]}\n\n--- blocks ---\n"
+                + "\n---\n".join(c.get("text", "")[:800] for c in cards[:6]) + "\n", encoding="utf-8")
             W.health_report(source, False, "no events found on the page")
             failed = True
             continue
