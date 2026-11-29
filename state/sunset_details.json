@@ -1,0 +1,34 @@
+{
+ "Sunday Tandem 29.11": {
+  "when": "Sunday 29 November at 17:00 - 19:30",
+  "where": "Padeldome Erdberg",
+  "count": 36,
+  "cap": 36,
+  "price": "24 €",
+  "day": "2026-11-29"
+ },
+ "Ladies Night 03.12": {
+  "when": "Thursday 3 December at 18:00 - 20:00",
+  "where": "The Dome Stadlau",
+  "count": 20,
+  "cap": 20,
+  "price": "20 €",
+  "day": "2026-12-03"
+ },
+ "Workshop Jose Landaeta": {
+  "when": "Saturday 5 December at 09:00 - Sunday 6 December at 18:00",
+  "where": "Padeldome Alte Donau",
+  "count": 8,
+  "cap": 8,
+  "price": "310 €",
+  "day": "0001-01-01"
+ },
+ "❄️ Christmas Grand Slam 12.12 🎄": {
+  "when": "Saturday 12 December at 15:00 - 22:00",
+  "where": "Padelzone Sporthotel",
+  "count": 48,
+  "cap": 48,
+  "price": "70 €",
+  "day": "2026-12-12"
+ }
+}
