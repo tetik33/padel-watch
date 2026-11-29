@@ -47,6 +47,10 @@ check(ff["title"] == "Friday Fusion" and ff["count"] == 0 and ff["place"] == "Pa
 check(cup["end"] == "16:00" and cup["unit"] == "teams" and cup["count"] == 10 and cup["place"] == "location: coming soon",
       "Zii teams event, 3h 30m, location coming soon")
 
+us = C.parse_cards("zii", [{"text": "Booking open\n€ 23,00\nFRIDAY FUSION\nDate\nFri, Dec 4 at 8:00 PM - 2h\nPlayers\n0/8 confirmed", "href": ""}], today)
+check([(e["day"], e["start"], e["end"]) for e in us.values()] == [("2026-12-04", "20:00", "22:00")], "Zii date in US format")
+pl = C.parse_cards("padelblast", [{"text": "📍 PADELDOME The Dome, Vienna\nVPC X #1\nSun, Nov 29, 11:30 - 13:30\nRating range: 1 - 2\n3/8", "href": "u"}], today)
+check(pl["u"]["place"] == "Padeldome The Dome", "PadelBlast place found anywhere in the card")
 # ---- runs: first = baseline, then new / opened / spot free
 out = []
 C.send_alert = lambda source, text, url: (out.append((source, text, url)), 100 + len(out))[1]
