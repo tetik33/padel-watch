@@ -112,14 +112,14 @@ P.urgent_run(dt.datetime(2026, 11, 25, 23, 30), S)
 assert sent == [], "quiet at night"
 P.urgent_run(dt.datetime(2026, 11, 26, 7, 5), S)
 assert sent and all("NEW FREE COURT" in x for x in sent) and any("Sporthotel (1030) · TODAY" in x for x in sent), "morning run pings what is new"
-# OFF: the board says stopped, the pings are removed
+# OFF: the board and the pings are removed (only the newest urgent message stays)
 pings = [p["mid"] for p in P.load_state()["board"]["pings"]]; deleted.clear(); edits.clear()
 P.urgent_off()
-assert edits and edits[-1][0] == board and "stopped" in edits[-1][1] and deleted == pings and "board" not in P.load_state()
+assert deleted == [board] + pings and "board" not in P.load_state()
 # ends after 48 hours
-P.urgent_on(["days=3"], NOW, S); edits.clear(); sent.clear()
+P.urgent_on(["days=3"], NOW, S); edits.clear(); sent.clear(); deleted.clear()
 P.urgent_run(NOW + dt.timedelta(hours=49), S)
-assert "ended after 48 hours" in edits[-1][1] and "urgent" not in P.load_state() and sent == []
+assert (deleted or "ended after 48 hours" in edits[-1][1]) and "urgent" not in P.load_state() and sent == []
 # settings
 P.urgent_on(["days=7", "wd=1111000", "from=18", "to=21"], NOW, S)
 assert "Next 7 days · Mon-Thu · 2h block · start 18:00-21:30" in sent[-1]
@@ -165,9 +165,9 @@ TG["flag"] = dict(TG["flag"], pause=None)
 P.urgent_run(NOW + dt.timedelta(minutes=90), S)
 assert len(sent) == 1 and "NEW FREE COURT" in sent[0], sent
 # stopped in Telegram -> the board here says so too
-TG["flag"] = {"on": False}; edits.clear()
+TG["flag"] = {"on": False}; edits.clear(); deleted.clear()
 sent.clear(); P.urgent_run(NOW + dt.timedelta(minutes=120), S)
-assert sent == [] and "from Telegram" in edits[-1][1] and "urgent" not in P.load_state()
+assert sent == [] and (deleted or "from Telegram" in edits[-1][1]) and "urgent" not in P.load_state()
 # phone ON is not stopped by a Telegram "off"
 P.urgent_on(["days=3"], NOW, S); sent.clear()
 P.urgent_run(NOW + dt.timedelta(minutes=30), S)

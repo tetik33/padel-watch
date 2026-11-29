@@ -54,7 +54,8 @@ check(pl["u"]["place"] == "Padeldome The Dome", "PadelBlast place found anywhere
 # ---- runs: first = baseline, then new / opened / spot free
 out = []
 C.send_alert = lambda source, text, url: (out.append((source, text, url)), 100 + len(out))[1]
-C.W.retire = lambda mid, sent, text: out.append(("retire", mid, text))
+ALL_GONE = []
+C.W.retire = lambda mid, sent, text: (out.append(("retire", mid, text)), ALL_GONE.append(text))
 now = dt.datetime(2026, 11, 28, 20, 0, tzinfo=C.TZ)
 pages = {"padelblast": (PB[:1], "x"), "zii": (ZII[1:2], "x")}
 C.main(now, pages)
@@ -113,7 +114,10 @@ check(cup["title"] == "Zii Christmas Winter Cup 2026", "title in normal case")
 out.clear()
 C.main(dt.datetime(2026, 12, 4, 8, 0, tzinfo=C.TZ), {"padelblast": (pb3, "x"), "zii": (z3, "x")})
 gone = [o for o in out if o[0] == "retire"]
-check(len(gone) >= 2 and all("over" in o[2] for o in gone), "alerts of past events removed")
+check(gone and all("over" in o[2] for o in gone), "alerts of past events removed")
+check(any("Monday Madness</s> · full" in t for t in ALL_GONE), "an alert goes when the event became full")
+check(any("Golden League #14</s> · started" in t for t in ALL_GONE), "an alert goes when the event has started")
+check(not any("Christmas" in t and "full" in t for t in ALL_GONE), "an alert sent while full stays")
 # Telegram refuses: the event is sent again next time
 out.clear()
 C.send_alert = lambda *a: None

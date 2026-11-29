@@ -43,4 +43,42 @@ assert(a.startsWith('🟫 <b>WHATSAPP · PLAYER WANTED</b>\n<b>Sun 29.11 · 12�
 // the same game posted again
 assert(core.sameGame('Suche 3 Spieler\n📍 PD Süßenbrunn\n📅 02.12.2026\n🕒 16:30 - 18:30 Uhr', 'Low Advanced\nSuche 3 Spieler\n📍 PD Süßenbrunn\n📅 02.12.2026\n🕒 16:30 - 18:30 Uhr\nBitte PN', Date.UTC(2026, 10, 29, 12)));
 assert(!core.sameGame('Suche 3 Spieler 02.12. 16:30', 'Suche 3 Spieler 02.12. 19:00', Date.UTC(2026, 10, 29, 12)));
+// while the Urgent search is on, its days and times are sent too (here: Tuesday 10-12 on a weekday)
+const now29 = Date.UTC(2026, 10, 29, 19, 0);
+const urg = core.urgentWindow('on 2026-11-29T15:00:00+00:00 days=3 wd=1111111 from=7 to=21', now29);
+const tue = 'Suche 2 Spieler\n📍 Erdberg\n📅 Dienstag 1.12.\n⏰ 10-12';
+assert.strictEqual(core.skipReason(tue, s, now29), 'weekday before 17:00');
+assert.strictEqual(core.skipReason(tue, { ...s, urgent: urg }, now29), null, 'urgent: sent');
+assert.strictEqual(core.skipReason(tue.replace('Dienstag 1.12.', 'Freitag 4.12.'), { ...s, urgent: urg }, now29), 'weekday before 17:00', 'outside the urgent days');
+assert.strictEqual(core.urgentWindow('off', now29), null);
+assert.strictEqual(core.urgentWindow('on 2026-11-20T15:00:00+00:00 days=3', now29), null, 'older than 48 h: over');
+// the iPhone reports its runs to the server
+let got = null;
+const h = core.createHandler(() => 'k'.repeat(30), () => ({}), () => now29, () => ({ iphone: got }), (kind, t) => { got = { kind, at: t }; });
+const ts = String(Math.floor(now29 / 1000));
+const call = (url, sigPath) => { let code; h({ method: 'GET', url, headers: { 'x-ts': ts, 'x-sig': core.signature('k'.repeat(30), ts, sigPath) } },
+    { writeHead: c => { code = c; }, end: () => {} }); return code; };
+assert.strictEqual(call('/iphone?kind=urgent', '/iphone'), 200);
+assert.deepStrictEqual(got, { kind: 'urgent', at: now29 });
+assert.strictEqual(call('/iphone?kind=urgent', '/other'), 401, 'needs the key');
+// the iPhone says which file it runs; the status shows the server's own files
+assert.strictEqual(call('/iphone?kind=check&v=0a1b2c3d', '/iphone'), 200);
+let gotV = null;
+const h2 = core.createHandler(() => 'k'.repeat(30), () => ({}), () => now29, () => ({ files: { 'core.js': 'abcd1234' } }), (k, t, v) => { gotV = v; });
+let body = '';
+h2({ method: 'GET', url: '/iphone?kind=check&v=0a1b2c3d', headers: { 'x-ts': ts, 'x-sig': core.signature('k'.repeat(30), ts, '/iphone') } }, { writeHead: () => {}, end: () => {} });
+assert.strictEqual(gotV, '0a1b2c3d');
+h2({ method: 'GET', url: '/status', headers: { 'x-ts': ts, 'x-sig': core.signature('k'.repeat(30), ts, '/status') } }, { writeHead: () => {}, end: b => { body = b; } });
+assert.deepStrictEqual(JSON.parse(body).files, { 'core.js': 'abcd1234' });
+// alerts that are over go: started more than 1 h ago, or no day and no time and older than 24 h (now: Sun 29.11 20:00)
+const at = (h, m = 0) => Date.UTC(2026, 10, 29, h - 1, m) / 1000;
+const act = {
+    started: { text: 'Heute 18-19 noch 1 Spieler', timestamp: at(10) },
+    later: { text: 'Heute 19:30 noch 1 Spieler', timestamp: at(10) },
+    noDay: { text: 'Suche 1 Spieler 18 Uhr Erdberg', timestamp: at(11) },
+    vague: { text: 'Wer spielt mit?', timestamp: at(19) },
+    vagueOld: { text: 'Wer spielt mit?', timestamp: at(19) - 25 * 3600 },
+    tomorrow: { text: 'Morgen 9 Uhr', timestamp: at(10) },
+};
+assert.deepStrictEqual(core.pastIds(act, now29).sort(), ['noDay', 'started', 'vagueOld']);
 console.log('test_whatsapp_posts OK');
