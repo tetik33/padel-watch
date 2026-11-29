@@ -82,7 +82,7 @@ GitHub token expired), the bot keeps working slowly and the pinned "problems" me
 | `secrets.json` (or host settings) | `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`, `API_KEY` (= GitHub secret `WISPBYTE_KEY`), `PORT` |
 | `tls_key.pem`, `tls_cert.pem` | only with `"HTTPS": true`: made at the first start – keep `tls_key.pem` private, never delete it |
 | `group_links.json` | `{"<group id>@g.us": "https://chat.whatsapp.com/…", "<group name>": "…"}` |
-| `settings.json` (optional) | `quiet_from`/`quiet_to` (Vienna hours, posts collected into one morning message), `weekdays`, `include_words`, `exclude_words`, `dedupe_similarity` |
+| `settings.json` (optional) | `quiet_from`/`quiet_to` (Vienna hours, posts collected into one morning message), `weekdays`, `include_words`, `exclude_words`, `dedupe_similarity`, `weekday_from` (Mon–Fri only games starting at this hour or later, default 17) |
 | `auth_info/`, `backup/` | the WhatsApp login and its daily copies – keep private |
 
 WhatsApp alerts go into the "Live alerts" topic (the server reads the topic numbers from `state/topics.json`
