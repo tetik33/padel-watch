@@ -975,37 +975,34 @@ def club_name(loc, date, linked):
     return f'<a href="{esc(day_url(loc, date))}">{name}</a>' if linked else name
 
 
-def window_items(by_day, date):
-    """All free windows of one day, sorted by start time: [(start, end, courts, hhmms, loc)]."""
-    out = [(a, e, c, hs, loc) for (d, loc), blks in by_day.items() if d == date for a, e, c, hs in blks]
-    return sorted(out, key=lambda x: (x[0], order_key(x[4])))
+def day_clubs(by_day, date):
+    """The main clubs free on one day, in order of their first free time: [(loc, [(start, end, courts, hhmms)])]."""
+    clubs = [(loc, blks) for (d, loc), blks in by_day.items() if d == date and blks]
+    return sorted(clubs, key=lambda x: (x[1][0][0], order_key(x[0])))
 
 
-def window_line(prefix, loc, date, item, new=frozenset(), linked=True):
-    a, e, courts, hs, _ = item
-    mark = "  🆕" if any((loc, date, h) in new for h in hs) else ""
-    return f"  {prefix} <b>{hm(a)}–{hm(e)}</b>  {club_name(loc, date, linked)}{esc(pc(loc))} · {esc(courts)}{mark}"
+def club_block(loc, date, blks, new, linked):
+    """🎾 Erdberg (1030)            <- link to that day's booking page
+          • 14–18 · Platz 1, 3
+          • 20:30–22:30 · Platz 2  🆕"""
+    out = [f"🎾 <b>{club_name(loc, date, linked)}</b>{esc(pc(loc))}"]
+    for a, e, courts, hs in blks:
+        mark = "  🆕" if any((loc, date, h) in new for h in hs) else ""
+        out.append(f"      • <b>{hm(a)}–{hm(e)}</b> · {esc(courts)}{mark}")
+    return "\n".join(out)
 
 
-def further_lines(far_items, today, short_days):
-    """'Other further away locations': one line per club, its days and times."""
+def further_rows(far_items, today, short_days):
+    """'Other further away locations': [(loc, [(date, label, blks)])], every day that fits the rules."""
     per_club = {}
     for (date, loc), blks in sorted(blocks(far_items).items()):
         d = dt.date.fromisoformat(date)
-        if short_days and d == today:
-            when = "today"
-        elif short_days and d == today + dt.timedelta(days=1):
-            when = "tomorrow"
+        if short_days:
+            label = "today" if d == today else "tomorrow" if d == today + dt.timedelta(days=1) else WEEKDAY_NAMES[d.weekday()][:3]
         else:
-            when = f"{WEEKDAY_NAMES[d.weekday()][:3]} {d:%d.%m}"
-        per_club.setdefault(loc, []).append(f"{when} " + ", ".join(f"{hm(a)}–{hm(e)}" for a, e, *_ in blks))
-    if not per_club:
-        return []
-    out = ["", "🚗 <b>Other further away locations:</b>"]
-    for loc in sorted(per_club, key=order_key):
-        days = per_club[loc]
-        out.append(f"  • {esc(club(loc))}{esc(pc(loc))} " + " · ".join(days[:4]) + (" …" if len(days) > 4 else ""))
-    return out
+            label = f"{WEEKDAY_NAMES[d.weekday()][:3]} {d:%d.%m}"
+        per_club.setdefault(loc, []).append((date, label, blks))
+    return sorted(per_club.items(), key=lambda x: order_key(x[0]))
 
 
 def footer(report, now, with_time=True):
@@ -1016,17 +1013,48 @@ def footer(report, now, with_time=True):
     return f"✅ <i>{when}all {len(report)} clubs read</i>"
 
 
-def render_lines(head, lines, tail, keep_links):
-    """lines = [(text, None)] or [(prefix, (loc, date, item, new))]: the first keep_links clubs are links."""
-    out, n = [], 0
-    for text, data in lines:
-        if data is None:
-            out.append(text)
+def render(head, parts, far_rows, foot, keep_links):
+    """parts = text lines or ("club", loc, date, blks, new). Links count from the top: main clubs first,
+    then the further-away days; the first keep_links of them are links."""
+    out, n = list(head), 0
+    for p in parts:
+        if isinstance(p, str):
+            out.append(p)
             continue
+        _, loc, date, blks, new = p
         n += 1
-        loc, date, item, new = data
-        out.append(window_line(text, loc, date, item, new, linked=n <= keep_links))
-    return "\n".join(head + out + tail)
+        out.append(club_block(loc, date, blks, new, n <= keep_links))
+    if far_rows:
+        out += ["", "🚗 <b>Other further away locations:</b>"]
+        for loc, days in far_rows:
+            out.append(f"• <b>{esc(club(loc))}</b>{esc(pc(loc))}")
+            bits = []
+            for date, label, blks in days:
+                n += 1
+                lab = f'<a href="{esc(day_url(loc, date))}">{esc(label)}</a>' if n <= keep_links else esc(label)
+                bits.append(f"{lab} " + ", ".join(f"{hm(a)}–{hm(e)}" for a, e, *_ in blks))
+            out.append("      " + " · ".join(bits))
+    out += ["", foot]
+    return "\n".join(out)
+
+
+def fit_links(head, parts, far_rows, foot):
+    """Telegram allows 4096 characters: drop links from the end first, then whole days."""
+    total = sum(1 for p in parts if not isinstance(p, str)) + sum(len(d) for _, d in far_rows)
+    keep = total
+    text = render(head, parts, far_rows, foot, keep)
+    while len(text) > MAX_HTML and keep > 0:
+        keep = max(0, keep - 3)
+        text = render(head, parts, far_rows, foot, keep)
+    while len(text) > MAX_HTML and len(parts) > 3:
+        parts = parts[:-3] + ["…and more (list too long)"]
+        text = render(head, parts, far_rows, foot, 0)
+    return text
+
+
+def week_ref(today):
+    """On Saturday and Sunday 'this week' means the coming Monday to Sunday."""
+    return today + dt.timedelta(days=7 - today.weekday()) if today.weekday() >= 5 else today
 
 
 def overview_text(current, report, now):
@@ -1040,25 +1068,22 @@ def overview_text(current, report, now):
     head = ["🗓 <b>PLAN MY WEEK · PADELDOME &amp; MORE</b>",
             f"<i>{esc(weekday_text(WEEKDAYS))} · start {hm(minutes(START_TIMES[0]))}–{hm(minutes(START_TIMES[-1]))} · "
             f"{weeks} week{'s' if weeks != 1 else ''}</i>"]
-    lines, section = [], None
+    parts, section, ref = [], None, week_ref(today)
     for d in days:
         if not bookable(d.isoformat(), START_TIMES[-1], now):
             continue                                   # cannot be booked yet: not shown
-        week = (d.isocalendar()[1] - today.isocalendar()[1]) % 53
+        week = (d.isocalendar()[1] - ref.isocalendar()[1]) % 53
         name = "THIS WEEK" if week == 0 else "NEXT WEEK" if week == 1 else "LATER"
         if name != section:
             section = name
-            lines.append((f"\n<b>━━━━ 📍 {name} ━━━━</b>", None))
+            parts += ["", f"<b>━━━━ 📍 {name} ━━━━</b>"]
         label = f"📅 <b><u>{WEEKDAY_NAMES[d.weekday()][:3]} {d:%d.%m}</u></b>"
-        items = window_items(by_day, d.isoformat())
-        if not items:
-            lines.append((f"\n{label}  ⚪️ <i>nothing free</i>", None))
+        clubs = day_clubs(by_day, d.isoformat())
+        if not clubs:
+            parts += ["", f"{label}  ⚪️ <i>nothing free</i>"]
             continue
-        lines.append((f"\n{label}", None))
-        for it in items:
-            lines.append(("🟢", (it[4], d.isoformat(), it, frozenset())))
-    tail = further_lines(far, today, short_days=False) + ["", footer(report, now)]
-    return fit(lines, lambda ls, keep: render_lines(head, ls, tail, keep))
+        parts += ["", label] + [("club", loc, d.isoformat(), blks, frozenset()) for loc, blks in clubs]
+    return fit_links(head, parts, further_rows(far, today, short_days=False), footer(report, now))
 
 
 def urgent_since_text():
@@ -1092,23 +1117,18 @@ def board_text(current, report, new, now, targets):
     nxt = now + dt.timedelta(minutes=5)
     head = ["🚨 <b>URGENT · PADELDOME &amp; MORE</b>", f"<i>{esc(conditions_short())}</i>",
             f"⏱ <i>updated {now:%H:%M} · next check ~{nxt:%H:%M}{ends}</i>"]
-    lines, n = [], 0
+    parts = []
     for d in targets:
         diff = (d - today).days
         dot = DAY_DOTS[min(max(diff, 0), 2)]
         label = f"{WEEKDAY_NAMES[d.weekday()][:3]} {d:%d.%m}"
         label = f"TODAY · {label}" if diff == 0 else f"TOMORROW · {label}" if diff == 1 else label
-        lines.append((f"\n{dot} <b><u>{label}</u></b>", None))
-        items = window_items(by_day, d.isoformat())
-        if not items:
-            lines.append(("  ⚪️ <i>nothing free</i>", None))
-        for it in items:
-            n += 1
-            lines.append((f"{n}.", (it[4], d.isoformat(), it, new)))
-    tail = further_lines(far, today, short_days=True) + [footer(report, now, with_time=False)]
-    if tail[0] != "":
-        tail.insert(0, "")
-    return fit(lines, lambda ls, keep: render_lines(head, ls, tail, keep))
+        parts += ["", f"{dot} <b><u>{label}</u></b>"]
+        clubs = day_clubs(by_day, d.isoformat())
+        if not clubs:
+            parts.append("   ⚪️ <i>nothing free</i>")
+        parts += [("club", loc, d.isoformat(), blks, new) for loc, blks in clubs]
+    return fit_links(head, parts, further_rows(far, today, short_days=True), footer(report, now, with_time=False))
 
 
 BOARD_BUTTONS = [[("🛑 Stop", "us"), ("🔕 Pause 2 h", "up"), ("⏱ +48 h", "ux")]]

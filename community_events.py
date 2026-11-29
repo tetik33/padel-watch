@@ -256,7 +256,8 @@ def alert_text(source, kind, ev, before=None):
     else:
         head = f"{src['label']} · SPOT FREE"
     time = ev["start"] + (f"–{ev['end']}" if ev.get("end") else "")
-    lines = [f"<b>{head}</b>", f"<b>{e(ev['title'])}</b> · {short_day(ev)} · {time}"]
+    square = {"padelblast": "🟧", "zii": "🟪"}[source]
+    lines = [f"{square} <b>{head}</b>", f"<b>{e(ev['title'])}</b> · {short_day(ev)} · {time}"]
     unit = ev.get("unit", "players")
     if ev.get("count") is not None:
         if kind == "spot":

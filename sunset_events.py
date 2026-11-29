@@ -11,6 +11,7 @@ import shared as W
 
 URL = W.get("sunset", "url", "https://sunsetpadel.at/events")   # settings: config.toml
 SNAP = W.state_file("sunset_events.txt")
+DETAILS = W.state_file("sunset_details.json")   # every event with date, time, place and spots
 TZ = ZoneInfo("Europe/Vienna")
 
 
@@ -180,12 +181,12 @@ def alert_items(events, old):
         c, cap = e["count"], e["cap"]
         if t not in old:
             spots = f"{cap} spots · {c} taken" if c is not None else ""
-            body = ["<b>SUN SET · NEW EVENT</b>", f"<b>{html.escape(t)}</b>", when, spots, where]
+            body = ["🟩 <b>SUN SET · NEW EVENT</b>", f"<b>{html.escape(t)}</b>", when, spots, where]
         elif spot_change(old[t], c, cap):
             oc, ocap = old[t]
             free = cap - c
             why = f"{ocap} → {cap} places" if cap > ocap else f"now {c} / {cap}"
-            body = ["<b>SUN SET · SPOT FREE</b>", f"<b>{html.escape(t)}</b>", when,
+            body = ["🟩 <b>SUN SET · SPOT FREE</b>", f"<b>{html.escape(t)}</b>", when,
                     f"{free} spot{'s' if free > 1 else ''} free · it was full ({why})", where]
         else:
             continue
@@ -312,6 +313,10 @@ def main():
     def save_snapshot():
         SNAP.parent.mkdir(exist_ok=True)
         SNAP.write_text("\n".join(out) + "\n", encoding="utf-8")
+        # the full details, for the "🎾 Community events" list of the bot
+        today = dt.datetime.now(TZ).date()
+        details = {t: {**e, "day": (event_day(t, e, today) or dt.date.min).isoformat()} for t, e in events.items()}
+        DETAILS.write_text(json.dumps(details, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
     if old is None:
         save_snapshot()

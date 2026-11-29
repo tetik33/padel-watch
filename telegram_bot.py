@@ -12,6 +12,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 import shared as W
+import community_list as CL
 
 # WhatsApp bridge (Wispbyte server): address and key come from GitHub secrets, never from this public file.
 WISPBYTE_URL = os.environ.get("WISPBYTE_URL", "").strip().rstrip("/")
@@ -72,7 +73,9 @@ COMMANDS = {
     "check all options": "check",
     "urgent padel": "urgent",
     "extend urgent +48h": "extend",
-    "sun set events": "events",
+    "sun set events": "community",
+    "community events": "community",
+    "community": "community",
     "meetup events": "meetup",
     "meetup": "meetup",
     "mute": "mute",
@@ -83,7 +86,7 @@ COMMANDS = {
     "stop urgent check": "stop",
     "whatsapp summary": "whatsapp_summary",
     "extend": "extend",
-    "sun set": "events",
+    "sun set": "community",
     "tournaments": "padel_events",
     "help": "menu",
     "status": "status",
@@ -104,7 +107,7 @@ def keyboard():
     flag = read_flag()
     second = "🛑 Stop urgent check" if flag else "🚨 Urgent padel"
     rows = [["🗓 Plan next week", second],
-            ["📱 WhatsApp summary", "📅 Sun Set events"],
+            ["📱 WhatsApp summary", "🎾 Community events"],
             ["🤝 Meetup events", "🏆 Tournaments"],
             ["🔕 Mute"]]
     return json.dumps({
@@ -460,7 +463,8 @@ def mute_send_menu():
         print(f"WARNING: could not send the mute menu ({type(exc).__name__}).")
 
 HELP = (
-    "Buttons: Plan next week · Urgent padel · WhatsApp summary · Sun Set events · Meetup events · Tournaments.\n"
+    "Buttons: Plan next week · Urgent padel · WhatsApp summary · Community events · Meetup events · Tournaments.\n"
+    "Community events: Sun Set, PadelBlast, Zii Padel and Meetup together, or one organizer.\n"
     "Mute: silence Sun Set, tournaments, Meetup or the urgent search for 2 hours up to 7 days.\n"
     "Urgent padel: pick Next 3 days, 7 days evenings, 14 days or Custom (days, weekdays, times).\n"
     "The live board in the Urgent topic has Stop, Pause 2 h and +48 h.\n\n"
@@ -622,6 +626,39 @@ def events_text():
         out.append(f"• {title} ({rest.replace(' / ', ' of ')} spots taken)" if rest and rest != "?" else f"• {title}")
     out += ["", "https://sunsetpadel.at/events"]
     return "\n".join(out)
+
+CLIST = []        # 🎾 Community events buttons pressed: (message id, which)
+
+
+def saved_json(path):
+    """The newest saved version of a state file (straight from GitHub; this copy may be a few minutes old)."""
+    try:
+        import base64
+        data = gh(f"contents/{path}?ref={REF}")
+        return json.loads(base64.b64decode(data.get("content", "")).decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return CL.load_json(path)
+
+
+def community_show(mid, which):
+    """Shows the community events list in the message whose button was pressed (Live alerts)."""
+    now = dt.datetime.now(ZoneInfo("Europe/Vienna"))
+    today = now.date()
+    events = CL.from_sunset(saved_json("state/sunset_details.json"), today) + \
+        CL.from_community(saved_json("state/community_events.json"), today)
+    unread = []
+    if which in ("all", "mu"):
+        body = meetup_fetch(timeout=30) if MEETUP_URL else None
+        if body and body.startswith("# v1"):
+            events += CL.from_meetup(body, today)
+        else:
+            unread.append("Meetup")
+    msgs = CL.build(which, events, now, unread)
+    if not (mid and W.edit(mid, msgs[0], CL.buttons(which))):
+        W.send(msgs[0], "alerts", buttons=CL.buttons(which))
+    for m in msgs[1:]:
+        W.send(m, "alerts")
+
 
 def say_html(text, topic="status"):
     return say(text, topic=topic, html_mode=True)
@@ -924,6 +961,10 @@ def read_commands(wait=0):
                 continue
             if data in BOARD_KEYS:                     # buttons of the urgent live board (keeps its buttons)
                 cmds.append(BOARD_KEYS[data])
+                continue
+            if data[:2] == "c:" and data[2:] in ("all", "ss", "pb", "zii", "mu"):   # 🎾 Community events
+                CLIST.append((mid, data[2:]))
+                cmds.append("clist")
                 continue
             if data.startswith("w:"):                  # buttons of the week overview
                 cmds.append("check" if data == "w:check" else "quick:" + data[2:])
@@ -1558,6 +1599,12 @@ def process(cmds, other):
                     started_now = True
             elif cmd == "events":
                 say(events_text(), topic="alerts")
+            elif cmd == "community":
+                W.send(CL.CHOOSE_TEXT, "alerts", buttons=CL.CHOOSE_BUTTONS)
+            elif cmd == "clist":
+                for mid, which in dict.fromkeys(CLIST):
+                    community_show(mid, which)
+                CLIST.clear()
             elif cmd == "meetup":
                 say_html(meetup_text(), topic="alerts")
             elif cmd == "mute":
