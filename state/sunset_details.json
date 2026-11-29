@@ -26,7 +26,7 @@
  "Sunday Relax 06.12": {
   "when": "Sunday 6 December at 16:00 - 18:00",
   "where": "The Dome Stadlau",
-  "count": 31,
+  "count": 32,
   "cap": 32,
   "price": "24 €",
   "day": "2026-12-06"
@@ -45,6 +45,14 @@
   "count": 48,
   "cap": 48,
   "price": "70 €",
+  "day": "2026-12-12"
+ },
+ "Stealth Padel One Game Challenge 12.12": {
+  "when": "Saturday 12 December at 17:15 - 21:00",
+  "where": "Padelzone Sporthotel",
+  "count": 0,
+  "cap": 64,
+  "price": "0 €",
   "day": "2026-12-12"
  }
 }
