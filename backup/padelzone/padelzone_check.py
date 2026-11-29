@@ -20,7 +20,9 @@ Never upload or send padelzone_secrets.json to anyone.
 import datetime as dt
 import html
 import json
+import time
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -307,6 +309,52 @@ def secrets():
         return "", ""
 
 
+def server_settings():
+    """Optional: the WhatsApp server's address and key, so the bot's status can show the iPhone's last check."""
+    try:
+        with open(SECRETS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return str(data.get("server", "")).strip().rstrip("/"), str(data.get("server_key", "")).strip()
+    except (OSError, ValueError):
+        return "", ""
+
+
+def setup_server():
+    print("Status of the iPhone in the bot. Paste the values and press Enter.")
+    url = input("Wispbyte address (like the GitHub secret WISPBYTE_URL, http://…:port): ").strip().rstrip("/")
+    key = input("Key (API_KEY in secrets.json on Wispbyte): ").strip()
+    if not url.startswith("http") or len(key) < 24:
+        print("That does not look right: the address starts with http, the key has at least 24 characters. Nothing saved.")
+        return
+    try:
+        with open(SECRETS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    data.update(server=url, server_key=key)
+    with open(SECRETS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    print("Saved. Testing…")
+    print("✅ The server got it." if ping_server("setup") else "❌ The server did not answer (check address and key).")
+
+
+def ping_server(kind):
+    """After each run: 'the iPhone checked at …' to the WhatsApp server (shown in the bot's status)."""
+    url, key = server_settings()
+    if not url or not key:
+        return False
+    import hashlib, hmac, pathlib
+    ts = str(int(time.time()))
+    sig = hmac.new(key.encode(), f"{ts}\n/iphone".encode(), hashlib.sha256).hexdigest()
+    v = hashlib.sha256(pathlib.Path(__file__).read_bytes().replace(b"\r", b"")).hexdigest()[:8]   # which file runs here
+    req = urllib.request.Request(f"{url}/iphone?kind={kind}&v={v}", headers={"x-ts": ts, "x-sig": sig, "User-Agent": "padelzone"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def setup():
     print("Padelzone setup. Paste the values and press Enter (nothing is shown anywhere else).")
     token = input("Bot token (from BotFather): ").strip()
@@ -314,8 +362,14 @@ def setup():
     if ":" not in token or not chat.lstrip("-").isdigit():
         print("That does not look right: the token contains ':' and the chat id is a number. Nothing saved.")
         return
+    try:                                   # keep the server settings of 'setup server'
+        with open(SECRETS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    data.update(token=token, chat=chat)
     with open(SECRETS_FILE, "w", encoding="utf-8") as f:
-        json.dump({"token": token, "chat": chat}, f)
+        json.dump(data, f)
     print("Saved. Sending a test message...")
     send_telegram("🎾 Padelzone check is set up on your iPhone.")
 
@@ -339,6 +393,7 @@ def tg_call(method, **params):
                 reason = ""
             if "message_thread_id" in params and ("thread" in reason.lower() or "topic" in reason.lower()):
                 params.pop("message_thread_id")
+                TOPICS_STALE.append(1)              # the topics were made new (fresh start): read them again next time
                 continue
             return None, f"{exc.code} {reason}"
         except Exception as exc:  # noqa: BLE001  (never print the URL: it contains the token)
@@ -346,12 +401,16 @@ def tg_call(method, **params):
     return None, "topic"
 
 
+TOPICS_STALE = []
+
+
 def topic_id(name, state=None):
     """Number of a topic of the bot chat (read from GitHub at most every 6 hours), or None."""
     state = state if state is not None else load_state()
     cache = state.get("topics") or {}
     try:
-        fresh = (dt.datetime.now() - dt.datetime.fromisoformat(cache.get("at", ""))).total_seconds() < 6 * 3600
+        fresh = (dt.datetime.now() - dt.datetime.fromisoformat(cache.get("at", ""))).total_seconds() < 6 * 3600 \
+            and not TOPICS_STALE
     except ValueError:
         fresh = False
     if not fresh:
@@ -362,6 +421,7 @@ def topic_id(name, state=None):
                      "ids": {k: v for k, v in ids.items() if str(v).isdigit()} if isinstance(ids, dict) else {}}
             state["topics"] = cache
             save_state(state)
+            TOPICS_STALE.clear()
         except Exception:  # noqa: BLE001
             pass
     return (cache.get("ids") or {}).get(name)
@@ -433,34 +493,74 @@ def club(i):
     return ALL[i][1].replace("Padelzone ", "")
 
 
-def club_part(i, free, new=frozenset(), day=None, linked=True):
-    name = link(club(i), ALL[i][3]) if linked else esc(club(i))
-    parts = []
-    for courts, s, e in court_spans(free):
-        mark = " 🆕" if day is not None and any((i, day, st) in new for st, _ in free if s <= st < e) else ""
-        parts.append(f"{sh(s)}–{sh(e)} ({courts.replace(' / ', ', ')}){mark}")
-    return f"{name} {', '.join(parts)}"
+def pc(i):
+    return f" ({ALL[i][2]})" if ALL[i][2] else ""
 
 
-def farther_text(results, today):
-    parts = []
+# ---- layout of 2026-11-29: one line per free time window, start-end in bold, club with postcode
+def day_clubs(results, d, far=False):
+    """Clubs free on day d (main ones, or the further away ones), by first free time: [(i, free, spans)]."""
+    out = []
+    for i, found, err in results:
+        if bool(ALL[i][0]) != far or not found:
+            continue
+        free = by_location_day(found).get(d)
+        if free:
+            out.append((i, free, court_spans(free)))
+    return sorted(out, key=lambda x: (min(s for _, s, _ in x[2]), x[0]))
+
+
+def summary_line(i, d, free, new=frozenset()):
+    """Urgent: '🎾 Sporthotel (1030)  19–23  🆕' (🚗 for the further away clubs)."""
+    times = " · ".join(f"{sh(a)}–{sh(b)}" for a, b in merge([(st, st + DURATION_MIN) for st, _ in free]))
+    mark = "  🆕" if any((i, d, st) in new for st, _ in free) else ""
+    return f"{'🚗' if ALL[i][0] else '🎾'} {link(club(i), ALL[i][3])}{esc(pc(i))}  <b>{times}</b>{mark}"
+
+
+def club_block(i, d, free, spans, new=frozenset()):
+    """🎾 Sporthotel (1030)        <- link to the booking page
+          • 19–23 · Court 2, 5"""
+    out = [f"{'🚗' if ALL[i][0] else '🎾'} <b>{link(club(i), ALL[i][3])}</b>{esc(pc(i))}"]
+    for courts, s, e in sorted(spans, key=lambda x: (x[1], x[0])):
+        mark = "  🆕" if any((i, d, st) in new for st, _ in free if s <= st < e) else ""
+        out.append(f"      • <b>{sh(s)}–{sh(e)}</b> · {esc(courts.replace(' / ', ', '))}{mark}")
+    return out
+
+
+def further_lines(results, today, short_days):
+    """'Other further away locations': one block per club (the name is the link), every day that fits."""
+    out = []
     for i, found, err in results:
         if not ALL[i][0] or not found:
             continue
-        days = sorted(by_location_day(found).items())
-        bits = [("today" if d == today else day_label(d)) + " " + club_part(i, free, linked=False).split(" ", 1)[1]
-                for d, free in days[:3]]
-        parts.append(f"{esc(club(i))} " + " · ".join(bits) + (f" · +{len(days) - 3} more days" if len(days) > 3 else ""))
-    return ("Farther: " + " | ".join(parts)) if parts else ""
+        bits = []
+        for d, free in sorted(by_location_day(found).items()):
+            if short_days:
+                when = "today" if d == today else "tomorrow" if d == today + dt.timedelta(days=1) else WEEKDAY_NAMES[d.weekday()][:3]
+            else:
+                when = day_label(d)
+            bits.append(f"{when} " + ", ".join(f"{sh(a)}–{sh(b)}" for a, b in merge([(st, st + DURATION_MIN) for st, _ in free])))
+        out += [f"• <b>{link(club(i), ALL[i][3])}</b>{esc(pc(i))}", "      " + " · ".join(bits)]
+    return (["", "🚗 <b>Other further away locations:</b>"] + out) if out else []
 
 
-def unread_text(results):
+def week_ref(today):
+    """On Saturday and Sunday 'this week' means the coming Monday to Sunday."""
+    return today + dt.timedelta(days=7 - today.weekday()) if today.weekday() >= 5 else today
+
+
+def footer(results, now=None):
     bad = [club(i) for i, found, err in results if err]
-    return f"⚠️ not read: {esc(', '.join(bad))}" if bad else f"all {len(results)} clubs read"
+    when = f"checked {now:%H:%M} · " if now else ""
+    return f"⚠️ <i>{when}not read: {esc(', '.join(bad))}</i>" if bad else f"✅ <i>{when}all {len(results)} clubs read</i>"
 
 
 def fit_lines(lines):
+    """Telegram allows 4096 characters: links are dropped first, then lines from the end."""
     text = "\n".join(lines)
+    if len(text) > 3900:
+        lines = [re.sub(r'<a href="[^"]*">([^<]*)</a>', r"\1", l) for l in lines]
+        text = "\n".join(lines)
     while len(text) > 3900 and len(lines) > 4:
         lines = lines[:-3] + ["…and more (list too long)", lines[-1]]
         text = "\n".join(lines)
@@ -475,25 +575,30 @@ def check_all(now=None, session=None):
             if (today + dt.timedelta(days=i)).weekday() in WEEKDAYS]
     results = scan(days, [to_min(t) for t in START_TIMES], now, session)
     weeks = (DAYS_AHEAD + 1) // 7
-    lines = ["<b>FREE COURTS · PADELZONE (FROM IPHONE)</b>",
-             f"<b>{weekday_text(WEEKDAYS)} · start {sh(to_min(START_TIMES[0]))}–{sh(to_min(START_TIMES[-1]))} · "
-             f"{weeks} week{'s' if weeks != 1 else ''}</b>"]
-    section = None
+    lines = ["🗓 <b>PLAN MY WEEK · PADELZONE</b> <i>(iPhone)</i>",
+             f"<i>{weekday_text(WEEKDAYS)} · start {sh(to_min(START_TIMES[0]))}–{sh(to_min(START_TIMES[-1]))} · "
+             f"{weeks} week{'s' if weeks != 1 else ''}</i>"]
+    section, ref = None, week_ref(today)
     for d in days:
-        week = (d.isocalendar()[1] - today.isocalendar()[1]) % 53
+        week = (d.isocalendar()[1] - ref.isocalendar()[1]) % 53
         name = "THIS WEEK" if week == 0 else "NEXT WEEK" if week == 1 else "LATER"
         if name != section:
             section = name
-            lines += ["", bold(name)]
-        parts = [club_part(i, by_location_day(found)[d]) for i, found, err in results
-                 if not ALL[i][0] and found and d in by_location_day(found)]
-        lines.append(f"{bold(day_label(d))}  " + (" · ".join(parts) if parts else "nothing free"))
-    far = farther_text(results, today)
-    if far:
-        lines += ["", far]
+            lines += ["", f"<b>━━━━ 📍 {name} ━━━━</b>"]
+        label = f"📅 <b><u>{day_label(d)}</u></b>"
+        clubs, far = day_clubs(results, d), day_clubs(results, d, far=True)
+        if not clubs and not far:
+            lines += ["", f"{label}  ⚪️ <i>nothing free</i>"]
+            continue
+        lines += ["", label]
+        if not clubs:
+            lines.append("   ⚪️ <i>nothing free nearby</i>")
+        for i, free, spans in clubs + far:
+            lines += club_block(i, d, free, spans)
+
     state = load_state()
     extra = new_courts(state)
-    lines += ["", f"checked {now:%H:%M} · {unread_text(results)}"] + extra
+    lines += ["", footer(results, now)] + extra
     text = fit_lines(lines)
     mid = send_telegram(text, "week")
     if mid:
@@ -641,29 +746,29 @@ def urgent_conditions(cfg):
 def board_text(results, days, new, cfg, now, since):
     today = now.date()
     ends = since + dt.timedelta(hours=URGENT_MAX_HOURS)
-    lines = ["<b>LIVE BOARD · PADELZONE (FROM IPHONE)</b>", esc(urgent_conditions(cfg)),
-             f"updated {now:%H:%M} · checked at your phone timers · ends {WEEKDAY_NAMES[ends.weekday()][:3]} {ends:%H:%M}"]
+    nxt = now + dt.timedelta(minutes=30)
+    lines = ["🚨 <b>URGENT · PADELZONE</b> <i>(iPhone)</i>", f"<i>{esc(urgent_conditions(cfg))}</i>",
+             f"⏱ <i>updated {now:%H:%M} · next check ~{nxt:%H:%M} · ON until {WEEKDAY_NAMES[ends.weekday()][:3]} {ends:%H:%M}</i>",
+             "<i>times = when a court is free · start up to 2 h before the end · 🚗 = further away</i>"]
     for d in days:
-        label = day_label(d).upper()
-        label = ("TODAY · " if d == today else "TOMORROW · " if d == today + dt.timedelta(days=1) else "") + label
-        lines += ["", bold(label)]
-        rows = [club_part(i, by_location_day(found)[d], new, d) for i, found, err in results
-                if not ALL[i][0] and found and d in by_location_day(found)]
-        lines += rows or ["nothing free"]
-    far = farther_text(results, today)
-    if far:
-        lines += ["", far]
-    bad = [club(i) for i, found, err in results if err]
-    if bad:
-        lines += ["", f"⚠️ not read: {esc(', '.join(bad))}"]
+        diff = (d - today).days
+        dot = ["🔴", "🟠", "🟡"][min(max(diff, 0), 2)]
+        label = ("TODAY · " if diff == 0 else "TOMORROW · " if diff == 1 else "") + day_label(d)
+        lines += ["", f"{dot} <b><u>{label}</u></b>"]
+        clubs = day_clubs(results, d) + day_clubs(results, d, far=True)
+        if not clubs:
+            lines.append("   ⚪️ <i>nothing free</i>")
+        for i, free, spans in clubs:
+            lines.append(summary_line(i, d, free, new))
+    lines += ["", footer(results)]
     return fit_lines(lines)
 
 
 def finish_board(state, reason):
     """The urgent search ended: the board says so, the 'new court' messages are removed."""
     b = state.pop("board", None) or {}
-    if b.get("mid"):
-        edit_telegram(b["mid"], f"<b>LIVE BOARD · PADELZONE</b>\n{esc(reason)}", buttons=[])
+    if b.get("mid"):                       # the board goes away (only the newest urgent message stays)
+        retire(b["mid"], b.get("sent"), f"🚨 <b>URGENT · PADELZONE</b> <i>(iPhone)</i>\n🛑 {esc(reason)}")
     for p in b.get("pings", []):
         retire(p["mid"], p.get("sent"), f"<s>{esc(p.get('label', 'free court'))}</s> · search ended")
 
@@ -837,7 +942,8 @@ def urgent_run(now=None, session=None, started=False):
         i, s0 = int(i), int(s0)
         still = any(s <= s0 < e for found in [dict((r[0], r[1]) for r in results).get(i) or {}]
                     for _, s, e in court_spans(by_location_day(found).get(dt.date.fromisoformat(day), [])))
-        if still:
+        started = day < now.date().isoformat() or (day == now.date().isoformat() and s0 <= now.hour * 60 + now.minute)
+        if still and not started:
             keep.append(p)
         else:
             retire(p["mid"], p.get("sent"), f"<s>{esc(p.get('label', 'free court'))}</s> · gone")
@@ -854,9 +960,10 @@ def urgent_run(now=None, session=None, started=False):
                         continue
                     when = "today" if d == now.date() else "tomorrow" if d == now.date() + dt.timedelta(days=1) else day_label(d)
                     label = f"{club(i)} · {when} {sh(s)}–{sh(e)}"
-                    mid = send_telegram(f"<b>🆕 NEW FREE COURT</b>\n<b>{esc(label)}</b>\n"
-                                        f"{esc(courts.replace(' / ', ', '))} · {esc(full_name(i))}", "urgent",
-                                        buttons=[[(f"Book {club(i)}", ALL[i][3])]])
+                    big = f"{club(i)}{pc(i)} · {when.upper() if when in ('today', 'tomorrow') else when} {sh(s)}–{sh(e)}"
+                    mid = send_telegram(f"🆕🎾 <b>NEW FREE COURT</b>\n<b>{esc(big)}</b>\n"
+                                        f"{esc(courts.replace(' / ', ', '))} · Padelzone", "urgent",
+                                        buttons=[[(f"📲 Book {club(i)}", ALL[i][3])]])
                     if mid:
                         if mid is not True:
                             keep.append({"mid": mid, "key": key, "label": label,
@@ -895,7 +1002,9 @@ def urgent_off():
 
 if __name__ == "__main__":
     args = [a.lower() for a in sys.argv[1:]]
-    if args[:1] == ["setup"]:
+    if args[:2] == ["setup", "server"]:
+        setup_server()
+    elif args[:1] == ["setup"]:
         setup()
     elif args[:2] == ["urgent", "on"]:
         urgent_on(args[2:])
@@ -903,7 +1012,9 @@ if __name__ == "__main__":
         urgent_off()
     elif args[:1] == ["urgent"]:
         urgent_run()
+        ping_server("urgent")
     elif args[:1] == ["day"]:
         day_report(args[1] if len(args) > 1 else "today")
     else:
         check_all()
+        ping_server("check")
