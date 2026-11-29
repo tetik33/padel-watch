@@ -47,7 +47,8 @@ require(path.join(DIR, 'index.js'));
 console.log = log;
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const upsert = (id, message) => handlers['messages.upsert']({ type: 'notify', messages: [{ key: { id, remoteJid: '123@g.us', fromMe: false }, pushName: 'Anna', message }] });
+const upsert = (id, message, who = 'anna@s.whatsapp.net') => handlers['messages.upsert']({ type: 'notify', messages: [{ key: { id, remoteJid: '123@g.us', fromMe: false, participant: who }, pushName: 'Anna', message }] });
+const reply = (id, to, text, who) => upsert(id, { extendedTextMessage: { text, contextInfo: { stanzaId: to } } }, who);
 
 (async () => {
     for (let i = 0; i < 50 && !handlers['messages.upsert']; i++) await wait(20);
@@ -58,7 +59,7 @@ const upsert = (id, message) => handlers['messages.upsert']({ type: 'notify', me
     const sent = posts.filter(p => p.method === 'sendMessage');
     assert.strictEqual(sent.length, 1, 'photo caption is forwarded');
     assert(sent[0].data.text.includes('Suche 1 Spieler Samstag'), 'caption text is in the Telegram message');
-    assert(sent[0].data.text.startsWith('<b>WHATSAPP · PLAYER WANTED</b>'), 'new layout');
+    assert(sent[0].data.text.startsWith('🟫 <b>WHATSAPP · PLAYER WANTED</b>'), 'new layout');
     assert.strictEqual(sent[0].data.message_thread_id, 55, 'posted into the Live alerts topic');
 
     // the post is edited in WhatsApp -> the Telegram message is edited
@@ -76,6 +77,35 @@ const upsert = (id, message) => handlers['messages.upsert']({ type: 'notify', me
     const active = JSON.parse(fs.readFileSync(path.join(DIR, 'active_messages.json'), 'utf8'));
     assert(!active.P1 && active.P2, 'saved list follows the changes');
 
+    // follow-ups of the poster (2026-11-29): "Noch 1" updates the count, a repost updates the alert, "Voll" removes it
+    const before = posts.length;
+    await upsert('G1', { conversation: 'Suche 3 Spieler\n📍 PD Süßenbrunn\n📅 Samstag\n⏰ 18:00 - 20:00\n🎯 Level: Low Adv.' });
+    const g1 = posts.slice(before).find(p => p.method === 'sendMessage');
+    assert(g1 && g1.data.text.includes('<u>3 needed</u>'), 'number of players in the first line');
+    await reply('R1', 'G1', 'Noch 1');
+    const upd = posts.slice(before).filter(p => p.method === 'editMessageText').pop();
+    assert(upd && upd.data.text.includes('<u>1 still needed</u>'), '"Noch 1" updates the alert');
+    await reply('R2', 'G1', 'voll', 'someone-else@s.whatsapp.net');
+    assert(!posts.slice(before).some(p => p.method === 'deleteMessage'), 'only the poster can close it');
+    const n = posts.filter(p => p.method === 'sendMessage').length;
+    await upsert('G2', { conversation: 'Suche 3 Spieler\n📍 PD Süßenbrunn\n📅 Samstag\n⏰ 18:00 - 20:00\nBitte PN' });
+    assert.strictEqual(posts.filter(p => p.method === 'sendMessage').length, n, 'the same game posted again: no second alert');
+    await reply('R3', 'G1', 'Voll');
+    assert(posts.slice(before).some(p => p.method === 'deleteMessage') && !JSON.parse(fs.readFileSync(path.join(DIR, 'active_messages.json'), 'utf8')).G1, '"Voll" removes the alert');
+    // not sent: women only, tournaments, players looking for a game, weekday daytime -> ignored.json with the reason
+    await upsert('N1', { conversation: 'Wir suchen eine Dame\n📍 Stadlau\n📅 Mi 9.12.\n⏰ 18-20h' });
+    await upsert('N2', { conversation: 'Sucht jemand heute spontan einen Mitspieler? (low adv.) SB oder Dome' });
+    await upsert('N3', { conversation: 'Suche 2 Spieler\n📍 Erdberg\n📅 Mittwoch 2.12.\n⏰ 10-12' });
+    const ign = JSON.parse(fs.readFileSync(path.join(DIR, 'ignored.json'), 'utf8')).map(x => x.reason);
+    assert.deepStrictEqual(ign, ['women only', 'player looking for a game', 'weekday before 17:00'], ign);
+    // Telegram refuses: the request is kept and marked to be sent again
+    const realPost = fakes.axios.post;
+    fakes.axios.post = async () => { throw Object.assign(new Error('x'), { response: { data: { description: 'Unauthorized' } } }); };
+    const elog = console.error; console.error = () => {};
+    await upsert('T1', { conversation: 'Suche 1 Spieler Sonntag 19 Uhr Erdberg' });
+    console.error = elog; fakes.axios.post = realPost;
+    assert(JSON.parse(fs.readFileSync(path.join(DIR, 'active_messages.json'), 'utf8')).T1.pending, 'kept for the next try');
+
     // HTTPS: certificate made once, fingerprint matches, signed request answered
     for (let i = 0; i < 50 && !(server && server.address()); i++) await wait(20);
     const cert = fs.readFileSync(path.join(DIR, 'tls_cert.pem'), 'utf8');
@@ -91,7 +121,7 @@ const upsert = (id, message) => handlers['messages.upsert']({ type: 'notify', me
     });
     assert.strictEqual(body.status, 200);
     assert.strictEqual(body.fp, core.fingerprint(cert), 'the server shows the certificate of tls_cert.pem');
-    assert.strictEqual(JSON.parse(body.d).activeGames, 1);
+    assert(JSON.parse(body.d).activeGames >= 1);
     console.log('test_whatsapp_index OK');
     process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

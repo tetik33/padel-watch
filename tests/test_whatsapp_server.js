@@ -118,10 +118,10 @@ const server = http.createServer(core.createHandler(() => KEY, () => a, () => NO
     const NOWV = Date.UTC(2026, 10, 25, 11, 0);                       // Wed 25.11, 12:00 Vienna
     const a = core.buildTelegramMessage({ senderName: 'Anna', groupName: 'Padel Wien', inviteLink: 'https://chat.whatsapp.com/Abc123',
         text: 'Suche 1 Spieler für morgen 19-21 Uhr\n📍 Padeldome Erdberg\nLevel: B', nowMs: NOWV });
-    assert(a.startsWith('<b>WHATSAPP · PLAYER WANTED</b>\n<b>Tomorrow · 19–21 · Padeldome Erdberg</b>\nLevel B'), a);
+    assert(a.startsWith('🟫 <b>WHATSAPP · PLAYER WANTED</b>\n<b>Tomorrow · 19–21 · Padeldome Erdberg · <u>1 needed</u></b>\nLevel B'), a);
     assert(a.includes('<blockquote expandable>Suche 1 Spieler') && a.includes('👤 Anna · <a href="https://chat.whatsapp.com/Abc123">Padel Wien</a>'));
     const p = core.parsePost('Samstag 10:00 Racketworld, wer spielt mit?', NOWV);
-    assert.strictEqual(core.dayLabel(p.day, NOWV), 'Sat 28.11'); assert.strictEqual(p.time, '10'); assert.strictEqual(p.place, 'Samstag 10:00 Racketworld');
+    assert.strictEqual(core.dayLabel(p.day, NOWV), 'Sat 28.11'); assert.strictEqual(p.time, '10'); assert.strictEqual(p.place, 'Racketworld');
     assert.strictEqual(core.dayLabel(core.parsePost('heute', NOWV).day, NOWV), 'Today');
     assert.strictEqual(core.parsePost('Guten Morgen! Wer spielt?', NOWV).day, null, '"Guten Morgen" is not tomorrow');
     assert.strictEqual(core.dayLabel(core.parsePost('Spiel am 3.12.', NOWV).day, NOWV), 'Thu 03.12');
