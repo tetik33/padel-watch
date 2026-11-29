@@ -68,7 +68,7 @@ L.ensure_topics()
 check([p["name"] for m, p in calls if m == "createForumTopic"] == ["Urgent"], "broken topic is made again")
 # the keyboard of the new layout
 k = [[b["text"] for b in r] for r in json.loads(L.keyboard())["keyboard"]]
-check(k == [["🗓 Plan next week", "🚨 Urgent padel"], ["📱 WhatsApp summary", "📅 Sun Set events"],
+check(k == [["🗓 Plan next week", "🚨 Urgent padel"], ["📱 WhatsApp summary", "🎾 Community events"],
             ["🤝 Meetup events", "🏆 Tournaments"], ["🔕 Mute"]], "bottom buttons")
 check(L.COMMANDS[L.norm("🗓 Plan next week")] == "check" and L.COMMANDS[L.norm("🏆 Tournaments")] == "padel_events", "buttons understood")
 if fails:

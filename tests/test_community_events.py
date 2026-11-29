@@ -66,7 +66,7 @@ texts = [t for s, t, u in out]
 print("\n\n".join(texts))
 check(len(out) == 3, "new: Mixed Couple + Monday Madness + Christmas Cup (Fun Game is completed)")
 mc = next(t for t in texts if "Mixed Couple" in t)
-check(mc.startswith("<b>PADELBLAST · REGISTRATION OPEN</b>\n<b>VPC Mixed Couple #10</b> · Thu 03.12 · 20:30–22:30\n"
+check(mc.startswith("🟧 <b>PADELBLAST · REGISTRATION OPEN</b>\n<b>VPC Mixed Couple #10</b> · Thu 03.12 · 20:30–22:30\n"
                     "1 / 8 teams · Americano · doubles\nRating 500–3500 · at Padel Süssenbrunn"), "PadelBlast alert layout")
 mz = next(t for t in texts if "Monday" in t)
 check("<b>ZII PADEL · NEW EVENT</b>" in mz and "8 / 12 confirmed · waitlist 0 / 4" in mz and "at Padeldome Erdberg" in mz,

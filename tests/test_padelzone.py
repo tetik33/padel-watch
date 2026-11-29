@@ -60,12 +60,13 @@ print(t); print("=" * 70)
 # ---- Plan my week (check): one line per evening, courts in brackets, into the "week" topic
 assert t.startswith("🗓 <b>PLAN MY WEEK · PADELZONE</b> <i>(iPhone)</i>") and TOPICS[-1] == "week"
 assert "📅 <b><u>Wed 25.11</u></b>\n" in t and "Sat 28.11" not in t, "Mon-Thu only"
-assert '  🟢 <b>18–22</b>  <a href="https://www.eversports.at/sb/padelzone-wien-or-vienna-sporthotel">Sporthotel</a> (1030) · Court 2, 5' in t
-assert "🚗 <b>Other further away locations:</b>\n  • Hagenbrunn (2102) Thu 26.11 20–22" in t, t
+assert '🎾 <b><a href="https://www.eversports.at/sb/padelzone-wien-or-vienna-sporthotel">Sporthotel</a></b> (1030)\n      • <b>18–22</b> · Court 2, 5' in t
+assert "🚗 <b>Other further away locations:</b>\n• <b><a" in t and ">Hagenbrunn</a></b> (2102)\n      Thu 26.11 20–22" in t, t
 assert "not read: Stockerau" in t
 assert "━━━━ 📍 THIS WEEK ━━━━" in t and "━━━━ 📍 NEXT WEEK ━━━━" in t and "nothing free" in t
 assert sorted({d for f, d in CALLS if f == 84958}) == [dt.date(2026, 11, 25), dt.date(2026, 12, 2), dt.date(2026, 12, 9)], CALLS
 assert "07–24" not in t, "outdoor courts never show"
+assert P.week_ref(dt.date(2026, 11, 29)) == dt.date(2026, 11, 30), "Sunday: THIS WEEK = the coming week"
 first_overview = P.load_state()["overview"]["mid"]
 P.check_all(NOW, S)
 assert deleted == [first_overview], "a new overview replaces the previous one"
@@ -76,7 +77,7 @@ sent.clear(); TOPICS.clear()
 P.urgent_on(["days=3"], NOW, S)
 u = sent[-1]; print(u); print("=" * 70)
 assert len(sent) == 1 and u.startswith("🚨 <b>URGENT · PADELZONE</b> <i>(iPhone)</i>") and TOPICS == ["urgent"]
-assert "🔴 <b><u>TODAY · Wed 25.11</u></b>" in u and "🟠 <b><u>TOMORROW · Thu 26.11</u></b>" in u and "<b>18–23:30</b>  <a" in u and "Sporthotel</a> (1030) · Court 2, 5" in u
+assert "🔴 <b><u>TODAY · Wed 25.11</u></b>" in u and "🟠 <b><u>TOMORROW · Thu 26.11</u></b>" in u and "Sporthotel</a></b> (1030)\n      • <b>18–23:30</b> · Court 2, 5" in u
 assert "nothing free" in u and "not read: Stockerau" in u and "🆕" not in u
 board = P.load_state()["board"]["mid"]
 # nothing new: the board is edited, nothing sent
@@ -91,7 +92,7 @@ assert sent == [], "far club alone: no ping"
 free(78472, 99443, "2026-11-27", range(9, 11))
 P.urgent_run(NOW + dt.timedelta(minutes=90), S)
 assert len(sent) == 1 and sent[0].startswith("🆕🎾 <b>NEW FREE COURT</b>\n<b>Floridsdorf (1210) · Fri 27.11 9–11</b>"), sent
-assert BUTTONS[-1][0][0][0] == "📲 Book Floridsdorf" and "<b>9–11</b>  <a" in edits[-1][1] and "Floridsdorf</a> (1210) · Court 2  🆕" in edits[-1][1]
+assert BUTTONS[-1][0][0][0] == "📲 Book Floridsdorf" and "Floridsdorf</a></b> (1210)\n      • <b>9–11</b> · Court 2  🆕" in edits[-1][1]
 ping = P.load_state()["board"]["pings"][0]["mid"]
 # the court is booked again: the ping disappears
 FREE.difference_update({(78472, 99443, "2026-11-27", h) for h in range(9, 11)}); sent.clear()
