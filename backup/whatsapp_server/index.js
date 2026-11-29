@@ -78,6 +78,31 @@ async function tgRequest(method, data, useTopic = true) {
 }
 const queuedEntries = () => Object.values(activeMessages).filter(e => e.queued);
 
+// Padel posts the filter did NOT send, with the reason (no phone numbers, no names): ignored.json, newest 200.
+const IGNORED_FILE = path.join(__dirname, 'ignored.json');
+function logIgnored(text, group, reason) {
+    try {
+        const list = readJson('ignored.json', []);
+        list.push({ at: new Date().toISOString().slice(0, 16), group, reason, text: String(text).slice(0, 600) });
+        fs.writeFileSync(IGNORED_FILE, JSON.stringify(list.slice(-200), null, 1));
+    } catch (e) { console.error('Could not save ignored.json:', e.message); }
+}
+
+// Alerts Telegram did not take (offline, wrong token…): sent again every minute, nothing is lost.
+async function retryPending() {
+    for (const entry of Object.values(activeMessages).filter(e => e.pending)) {
+        const res = await tgRequest('sendMessage', {
+            chat_id: TELEGRAM_CHAT_ID, parse_mode: 'HTML', disable_web_page_preview: true,
+            text: core.buildTelegramMessage({ senderName: entry.sender, groupName: entry.group, inviteLink: core.resolveLink(entry.link, entry.jid, entry.group, LINKS), text: entry.text, also: core.enrichEntry(entry, LINKS).also, needed: entry.needed })
+        });
+        if (!res) return;                                          // still failing: try again next minute
+        entry.tgMessageId = res.message_id;
+        delete entry.pending;
+        saveActive();
+        console.log('📨 Sent a request that Telegram had refused before.');
+    }
+}
+
 // Requests older than 48 hours are removed here and their Telegram messages are deleted.
 async function purge() {
     const removed = core.purgeExpired(activeMessages, Math.floor(Date.now() / 1000));
@@ -166,10 +191,52 @@ async function startBot() {
     });
 
     // One post (new, or an edited one that was not forwarded before): filters, duplicates, Telegram.
-    async function handlePost(jid, id, text, senderName) {
+    async function handlePost(jid, id, text, senderName, senderJid, quotedId) {
         const settings = loadSettings();
         const nowMs = Date.now();
-        if (!text || !core.passesFilters(text, settings, nowMs)) return;
+        if (!text) return;
+
+        // A short follow-up of the poster: "Voll" (alert removed) or "Noch 2" / "*2 Spieler" (count updated).
+        const f = core.followUp(text);
+        if (f) {
+            let entry = quotedId && activeMessages[quotedId];
+            let key = quotedId;
+            if (!entry || (senderJid && entry.senderJid && entry.senderJid !== senderJid)) {   // not a reply: their newest post here
+                const own = Object.entries(activeMessages).filter(([, e]) => e.jid === jid && senderJid && e.senderJid === senderJid
+                    && nowMs / 1000 - e.timestamp < 6 * 3600).sort((a, b) => b[1].timestamp - a[1].timestamp)[0];
+                [key, entry] = own || [null, null];
+            }
+            if (entry && (!senderJid || !entry.senderJid || entry.senderJid === senderJid)) {
+                if (f.full) {
+                    console.log('✅ Game is full: alert removed.');
+                    await removeEntry(key);
+                } else {
+                    entry.needed = f.needed;
+                    await refreshTelegram(entry);
+                    saveActive();
+                    console.log(`🔢 Still needed: ${f.needed}.`);
+                }
+                return;
+            }
+        }
+
+        const reason = core.skipReason(text, settings, nowMs);
+        if (reason) {
+            const p = core.parsePost(text, nowMs);
+            if (reason !== 'no player request' || p.place || p.level || p.time) logIgnored(text, await groupName(sock, jid), reason);
+            return;
+        }
+
+        // The same game posted again by the same person (also hours later): update the alert, no second one.
+        const again = Object.values(activeMessages).find(e => senderJid && e.senderJid === senderJid && core.sameGame(e.text, text, nowMs));
+        if (again) {
+            again.text = text;
+            again.needed = core.neededCount(text) || again.needed;
+            await refreshTelegram(again);
+            saveActive();
+            console.log('🔁 Posted again: alert updated.');
+            return;
+        }
 
         const gName = await groupName(sock, jid);
         const inviteLink = core.resolveLink('', jid, gName, LINKS);
@@ -190,7 +257,7 @@ async function startBot() {
         }
         recent.push({ at: nowMs, id, clean, tokens: core.tokens(clean) });
 
-        const entry = { tgMessageId: null, sender: senderName, group: gName, jid, text, link: inviteLink, also: [], timestamp: Math.floor(nowMs / 1000) };
+        const entry = { tgMessageId: null, sender: senderName, senderJid, group: gName, jid, text, link: inviteLink, also: [], timestamp: Math.floor(nowMs / 1000) };
         if (core.isQuiet(nowMs, settings.quietFrom, settings.quietTo)) {
             entry.queued = true;                       // sent in the morning digest
             activeMessages[id] = entry;
@@ -203,19 +270,18 @@ async function startBot() {
             chat_id: TELEGRAM_CHAT_ID, parse_mode: 'HTML', disable_web_page_preview: true,
             text: core.buildTelegramMessage({ senderName, groupName: gName, inviteLink, text })
         });
-        if (tgRes) {
-            entry.tgMessageId = tgRes.message_id;
-            activeMessages[id] = entry;
-            saveActive();
-        }
+        if (tgRes) entry.tgMessageId = tgRes.message_id;
+        else { entry.pending = true; console.log('⏳ Telegram did not take it: sent again in a minute.'); }
+        activeMessages[id] = entry;
+        saveActive();
     }
 
     // The Telegram message of a request shows the newest text and all groups.
     async function refreshTelegram(entry) {
-        if (!entry.tgMessageId || entry.digest || entry.queued) return;
+        if (!entry.tgMessageId || entry.digest || entry.queued || entry.pending) return;
         await tgRequest('editMessageText', {
             chat_id: TELEGRAM_CHAT_ID, message_id: entry.tgMessageId, parse_mode: 'HTML', disable_web_page_preview: true,
-            text: core.buildTelegramMessage({ senderName: entry.sender, groupName: entry.group, inviteLink: core.resolveLink(entry.link, entry.jid, entry.group, LINKS), text: entry.text, also: core.enrichEntry(entry, LINKS).also })
+            text: core.buildTelegramMessage({ senderName: entry.sender, groupName: entry.group, inviteLink: core.resolveLink(entry.link, entry.jid, entry.group, LINKS), text: entry.text, also: core.enrichEntry(entry, LINKS).also, needed: entry.needed })
         });
     }
 
@@ -249,12 +315,13 @@ async function startBot() {
                         saveActive();
                         console.log('✏️ Edited post: Telegram message updated.');
                     } else {
-                        await handlePost(jid, change.id, change.text, msg.pushName || 'Unknown');
+                        await handlePost(jid, change.id, change.text, msg.pushName || 'Unknown', msg.key.participant || '');
                     }
                     continue;
                 }
                 // text, or the caption of a photo / video (also in groups with disappearing messages)
-                await handlePost(jid, msg.key.id, core.messageText(msg.message), msg.pushName || 'Unknown');
+                const ctx = (core.unwrap(msg.message).extendedTextMessage || {}).contextInfo || {};
+                await handlePost(jid, msg.key.id, core.messageText(msg.message), msg.pushName || 'Unknown', msg.key.participant || '', ctx.stanzaId || null);
             } catch (e) {
                 console.error('Could not handle a message:', e.message);
             }
@@ -307,6 +374,7 @@ setInterval(refreshTopic, 6 * 3600 * 1000);
 purge();
 setInterval(purge, 15 * 60 * 1000);
 setInterval(() => { flushQueue().catch(e => console.error('Digest failed:', e.message)); }, 60 * 1000);
+setInterval(() => { retryPending().catch(e => console.error('Retry failed:', e.message)); }, 60 * 1000);
 setInterval(backupAuth, 6 * 3600 * 1000);
 // Connection lost for more than 15 minutes (not logged out): end the program, the host starts it again.
 setInterval(() => {

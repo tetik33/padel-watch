@@ -20,7 +20,8 @@ function normalizeSettings(raw) {
     const days = (Array.isArray(raw.weekdays) ? raw.weekdays : []).map(d => DAY_NAMES.findIndex(n => n.toLowerCase() === String(d).slice(0, 3).toLowerCase())).filter(i => i >= 0);
     const sim = typeof raw.dedupe_similarity === 'number' && raw.dedupe_similarity > 0.5 && raw.dedupe_similarity <= 1 ? raw.dedupe_similarity : 0.85;
     return { quietFrom: hour(raw.quiet_from, 23), quietTo: hour(raw.quiet_to, 7), weekdays: new Set(days),
-             includeWords: words(raw.include_words), excludeWords: words(raw.exclude_words), similarity: sim };
+             includeWords: words(raw.include_words), excludeWords: words(raw.exclude_words), similarity: sim,
+             weekdayFrom: hour(raw.weekday_from, 17) };
 }
 
 // ---------- time in Vienna ----------
@@ -66,29 +67,36 @@ function mentionedDays(text, nowMs) {
     return days;
 }
 
-// Is this message a request for players? (the original rules)
-function isValidRequest(text) {
-    const t = text.toLowerCase();
-    const intentWords = ['suche', 'suchen', 'gesucht', 'spieler', 'spielerin', 'brauche', 'ersatz', 'abgesagt', 'frei', 'reservierung', 'reserviert', 'platz', 'spontan', 'finden', 'team'];
-    if (!intentWords.some(word => t.includes(word))) return false;
-    const isWeekend = /(samstag|sonntag|sam\.|son\.|sa\.|so\.|wochenende|saturday|sunday|weekend)/i.test(t);
-    if (isWeekend) return true;
-    const timeRegex = /\b(18|19|20)(?:[:.]?(?:00|30))?\s*(?:uhr)?\b/i;
-    return timeRegex.test(t);
-}
+// ---------- is this a game that needs players? (rules of 2026-11-29, from the groups' real posts) ----------
+const INTENT = /\b(such\w*|gesucht|brauch\w*|fehl\w*|ersatz|ausfall|abgesagt|spontan|mitspieler\w*|spieler\w*|personen?|hat wer|wer hat (lust|zeit)|noch \d|looking for|need(s|ed)?|anyone|who wants|join us|players?)\b|platz (ist )?frei|frei(er|e)? platz|\bspots? (left|free)\b/i;
+const NOT_A_GAME = [
+    ['tournament', /turnier|tournament|\bturbo|mixed[- ]?(mittwoch|turnier)|padel-austria\.at\/ranked/i],
+    ['player looking for a game', /\b(sucht|braucht)\s+(jemand|wer)\b|\bsuchen?\s+(noch\s+)?(wo|ein(e|en)?\s+(spiel|match|runde))\b|\blooking for (a )?(game|match|group)\b|\bwho needs? (a )?player\b/i],
+];
+const FEMALE = /\bdamen?\b|\bspielerin(nen)?\b|\bmitspielerin(nen)?\b|\bstarterin\b|\bfrau(en)?\b/i;
+const ANY_PLAYER = /spieler\s*[:/*(]\s*in|spieler(?!in)\w*|mitspieler(?!in)\w*|\bpersonen?\b|\bplayers?\b|\bleute\b|\bteam\b|\bjemand\b/i;
 
-// Original rules + your optional filters from settings.json.
-function passesFilters(text, settings, nowMs) {
-    if (!isValidRequest(text)) return false;
-    const t = text.toLowerCase();
-    if (settings.excludeWords.some(w => t.includes(w))) return false;
-    if (settings.includeWords.length && !settings.includeWords.some(w => t.includes(w))) return false;
-    if (settings.weekdays.size) {
-        const days = mentionedDays(text, nowMs);
-        if (days.size && ![...days].some(d => settings.weekdays.has(d))) return false;
-    }
-    return true;
+// The reason a post is NOT sent, or null when it is a game that needs players.
+function skipReason(text, settings, nowMs) {
+    const t = String(text);
+    if (!INTENT.test(t)) return 'no player request';
+    for (const [why, re] of NOT_A_GAME) if (re.test(t)) return why;
+    if (FEMALE.test(t) && !ANY_PLAYER.test(t.replace(FEMALE, ''))) return 'women only';
+    const p = parsePost(t, nowMs);
+    if (p.day === null && !p.time && !/\b(spontan|jetzt|heute|today|tonight)\b/i.test(t)) return 'no day or time';
+    const lower = t.toLowerCase();
+    if (settings.excludeWords && settings.excludeWords.some(w => lower.includes(w))) return 'excluded word';
+    if (settings.includeWords && settings.includeWords.length && !settings.includeWords.some(w => lower.includes(w))) return 'missing include word';
+    const day = p.day !== null ? p.day : todayUtc(nowMs);
+    const wd = new Date(day).getUTCDay();
+    if (settings.weekdays && settings.weekdays.size && p.day !== null && !settings.weekdays.has(wd)) return 'weekday not wanted';
+    // Monday to Friday: only games that start in the evening (weekend: any time). Unknown start: sent.
+    const from = settings.weekdayFrom === undefined ? 17 : settings.weekdayFrom;
+    if (wd >= 1 && wd <= 5 && p.starts.length && !p.starts.some(m => m >= from * 60)) return `weekday before ${from}:00`;
+    return null;
 }
+function isValidRequest(text, nowMs) { return skipReason(text, { weekdayFrom: 0 }, nowMs === undefined ? Date.now() : nowMs) === null; }
+function passesFilters(text, settings, nowMs) { return skipReason(text, settings, nowMs) === null; }
 
 // ---------- duplicates: same post in several groups, even if slightly reworded ----------
 function cleanText(text) {
@@ -153,17 +161,35 @@ const WEEKDAY_IDX = { montag: 1, monday: 1, dienstag: 2, tuesday: 2, mittwoch: 3
 const MONTH_IDX = { jan: 1, feb: 2, mar: 3, 'mär': 3, apr: 4, may: 5, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, okt: 10,
     nov: 11, dec: 12, dez: 12 };
 const VENUES = /padeldome|the dome|padelzone|\bpz\b|europahalle|racketworld|playpadel|sporthotel|alterlaa|stadlau|erdberg|süßenbrunn|süssenbrunn|alte donau/i;
+// The weekday written just before a date: "Mo. 30.12.", "Mittwoch, 2.12.", "So. 29.11"
+const WD_SHORT = { mo: 1, di: 2, mi: 3, do: 4, fr: 5, sa: 6, so: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 0 };
+function weekdayBefore(t, at) {
+    const before = t.slice(Math.max(0, at - 16), at);
+    const m = /([a-zä]+)\.?,?\s*(den\s*)?$/.exec(before);
+    if (!m) return null;
+    const w = m[1];
+    if (WEEKDAY_IDX[w] !== undefined) return WEEKDAY_IDX[w];
+    return WD_SHORT[w] !== undefined ? WD_SHORT[w] : null;
+}
 function utcDay(y, m, d) { const t = Date.UTC(y, m - 1, d); const x = new Date(t); return x.getUTCMonth() === m - 1 ? t : null; }
 function postDay(text, nowMs) {
     const t = String(text).toLowerCase();
     const n = viennaParts(nowMs === undefined ? Date.now() : nowMs);
     const today = Date.UTC(n.year, n.month - 1, n.day), DAY = 86400000;
-    let m = /\b(\d{1,2})\.\s?(\d{1,2})\.(\d{4}|\d{2})?(?!\d)/.exec(t);
+    let m = /\b(\d{1,2})\.\s?(\d{1,2})(?:\.(\d{4}|\d{2})?)?(?![\d:]|\.\d)/.exec(t);
     if (m) {
         let y = m[3] ? Number(m[3]) : n.year;
         if (y < 100) y += 2000;
         let d = utcDay(y, Number(m[2]), Number(m[1]));
         if (d !== null && !m[3] && d < today - 5 * DAY) d = utcDay(y + 1, Number(m[2]), Number(m[1]));
+        // "Mo. 30.12." when 30.12 is a Wednesday: the weekday wins if the month next to it fits ("30.11.")
+        const named = weekdayBefore(t, m.index);
+        if (d !== null && named !== null && new Date(d).getUTCDay() !== named) {
+            for (const k of [-1, 1]) {
+                const alt = utcDay(y + (Number(m[2]) + k === 0 ? -1 : Number(m[2]) + k === 13 ? 1 : 0), ((Number(m[2]) + k + 11) % 12) + 1, Number(m[1]));
+                if (alt !== null && new Date(alt).getUTCDay() === named && alt >= today - DAY) return alt;
+            }
+        }
         if (d !== null) return d;
     }
     m = /\b(\d{1,2})\.?\s+(jan|feb|mar|mär|apr|may|mai|jun|jul|aug|sep|oct|okt|nov|dec|dez)[a-zä]*/.exec(t);
@@ -172,49 +198,130 @@ function postDay(text, nowMs) {
         if (d !== null && d < today - 5 * DAY) d = utcDay(n.year + 1, MONTH_IDX[m[2]], Number(m[1]));
         if (d !== null) return d;
     }
-    if (/\b(heute|today)\b/.test(t)) return today;
     if (/(?<!guten )\b(morgen|tomorrow)\b/.test(t)) return today + DAY;
+    if (/\b(heute|today|tonight)\b/.test(t)) return today;
     const todayIdx = new Date(today).getUTCDay();
     for (const [name, idx] of Object.entries(WEEKDAY_IDX)) {
         if (new RegExp(`\\b${name}\\b`).test(t)) return today + ((idx - todayIdx + 7) % 7) * DAY;
     }
+    if (/\b(jetzt|spontan)\b/.test(t)) return today;        // "spontan jetzt Zeit": today
     return null;
 }
-function hmLabel(h, m) { return m && m !== '00' ? `${Number(h)}:${m}` : `${Number(h)}`; }
-function postTime(text) {
-    const t = String(text).toLowerCase();
-    const re = /(?<![\d.,:])(\d{1,2})(?:[:.]([0-5]\d))?\s*(?:uhr)?\s*(?:-|–|—|bis|to)\s*(\d{1,2})(?:[:.]([0-5]\d))?(?![\d,])/g;
+function hmLabel(h, m) { return m && m !== '00' && m !== '0' ? `${Number(h)}:${m.padEnd(2, '0')}` : `${Number(h)}`; }
+// Times: "18-20", "16:30-18:30h", "14.00-16.00", "10:00 bis 12:00", "18h", "7pm", "um 18 Uhr", "20-22 oder 21-23".
+function postTimes(text) {
+    const t = String(text).toLowerCase().replace(/\d{1,2}\.\d{1,2}\.(\d{2,4})?/g, ' ');   // dates are not times
+    const ampm = (h, ap) => (ap === 'pm' && h < 12 ? h + 12 : ap === 'am' && h === 12 ? 0 : h);
+    const out = [];
+    const range = /(?<![\d.,:])(\d{1,2})(?:[:.]([0-5]\d?))?\s*(am|pm|uhr|h)?\s*(?:-|–|—|bis|to|until)\s*(\d{1,2})(?:[:.]([0-5]\d?))?\s*(am|pm)?(?![\d,])/g;
     let m;
-    while ((m = re.exec(t))) {
-        const h1 = Number(m[1]), h2 = Number(m[3]);
-        if (h1 >= 6 && h1 <= 23 && h2 >= 0 && h2 <= 24 && h1 !== h2) return `${hmLabel(m[1], m[2])}–${hmLabel(m[3], m[4])}`;
+    while ((m = range.exec(t))) {
+        const h1 = ampm(Number(m[1]), m[3] || m[6]), h2 = ampm(Number(m[4]), m[6]);
+        if (h1 >= 6 && h1 <= 23 && h2 >= 0 && h2 <= 24 && h1 !== h2)
+            out.push({ label: `${hmLabel(h1, m[2])}–${hmLabel(h2, m[5])}`, start: h1 * 60 + Number((m[2] || '0').padEnd(2, '0')) });
     }
-    m = /(?<![\d.,])(\d{1,2}):([0-5]\d)(?![\d.])|(?<![\d.,])(\d{1,2})\s*uhr/.exec(t);
-    if (m) {
-        const h = m[1] || m[3];
-        if (Number(h) >= 6 && Number(h) <= 23) return hmLabel(h, m[2]);
+    if (!out.length) {
+        const one = /(?<![\d.,])(\d{1,2})[:.]([0-5]\d)(?![\d.])|(?<![\d.,])(\d{1,2})\s*(uhr|h\b|pm|am)/g;
+        while ((m = one.exec(t))) {
+            const h = m[1] ? Number(m[1]) : ampm(Number(m[3]), m[4]);
+            if (h < 6 || h > 23) continue;
+            const until = /(bis|until)\s*$/.test(t.slice(Math.max(0, m.index - 8), m.index));
+            out.push({ label: (until ? 'until ' : '') + hmLabel(h, m[2]), start: until ? null : h * 60 + Number(m[2] || 0) });
+            break;
+        }
     }
-    return null;
+    return out;
 }
+function postTime(text) { const ts = postTimes(text); return ts.length ? ts.map(x => x.label).join(' / ') : null; }
+
+// Known clubs, also as the groups write them (PD = Padeldome, PZ = Padelzone, SB = Süßenbrunn).
+const CLUBS = [
+    [/erdberg/i, 'Padeldome Erdberg'], [/stadlau|stadtlau|the dome(?!\s*\/\s*s)/i, 'Padeldome Stadlau'],
+    [/s(ü|ue|u)(ß|ss)enbrunn|\bsb\b/i, 'Padeldome Süßenbrunn'], [/alte donau/i, 'Padeldome Alte Donau'],
+    [/alt\s*erlaa|alterlaa/i, 'Padeldome Alterlaa'], [/europahalle/i, 'Padeldome Europahalle'],
+    [/sporthotel/i, 'Padelzone Sporthotel'], [/floridsdorf/i, 'Padelzone Floridsdorf'], [/hagenbrunn/i, 'Padelzone Hagenbrunn'],
+    [/wienerberg/i, 'Padelzone Wienerberg'], [/stockerau/i, 'Padelzone Stockerau'], [/racket\s*world/i, 'Racketworld'],
+    [/performance center/i, 'Padel Performance Center'], [/g(ä|ae)nserndorf/i, 'Gänserndorf'],
+];
+const PLACE_MARK = /^\s*(?:•\s*)?(📍|📌|🏠|🏟|🏟️|🏡)/u;
+const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;
 function cleanLine(s) { return String(s).replace(/^[^\p{L}\p{N}€]+/u, '').trim(); }
+function upTo(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 function postPlace(text) {
     const lines = String(text).split('\n');
-    for (const l of lines) if (/^\s*(📍|📌)/u.test(l)) return cleanLine(l).split(',')[0].slice(0, 60) || null;
     for (const l of lines) {
-        if (VENUES.test(l) && l.length < 80) return cleanLine(cleanLine(l).replace(/^(ort|location|wo)\s*:\s*/i, '')).split(',')[0].slice(0, 60);
+        const at = l.search(PLACE_MARK);
+        if (at < 0) continue;
+        let rest = l.replace(PLACE_MARK, '');
+        const stop = rest.search(EMOJI);                         // one-line posts: the place ends at the next emoji
+        if (stop > 0) rest = rest.slice(0, stop);
+        rest = cleanLine(rest).replace(/^(ort|location|wo)\s*:\s*/i, '').split(',')[0].trim();
+        if (rest) return upTo(rest, 50);
+    }
+    // inline place marker in a one-line post: "📍 Padel ERDBERG Platz 6📅 Sonntag…"
+    const inline = /📍\s*([^\n📅⏰🕒🕑🕗🕘🕙🕚🕛🗓]{3,60})/u.exec(String(text));
+    if (inline) return upTo(cleanLine(inline[1]).split(',')[0].trim(), 50);
+    for (const [re, name] of CLUBS) if (re.test(text)) return name;
+    return null;
+}
+// Level: the line with 📈 🎯 🏆 💪 📊, "Level:", "Niveau:", or the bullet lines under "Level:".
+const LEVEL_MARK = /^\s*(?:•\s*)?(📈|🎯|🏆|💪|📊)/u;
+const LEVEL_WORD = /\b(starter(in)?|anfänger\w*|beginner|low|mid|high|intermediate|advanced?|adv\b|expert|exp\b|c[12]\b)/i;
+function postLevel(text) {
+    const lines = String(text).split('\n');
+    const tidy = s => upTo(cleanLine(s).replace(/^(level|niveau)\s*:?\s*/i, '').replace(/\s+spieler\b/gi, '').replace(/\s+/g, ' ').trim(), 50);
+    for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (/^\s*(level|niveau)\s*:?\s*$/i.test(cleanLine(l))) {         // "Level:" and the next lines
+            const more = [];
+            for (let j = i + 1; j < lines.length && cleanLine(lines[j]) && LEVEL_WORD.test(lines[j]); j++) more.push(tidy(lines[j]));
+            if (more.length) return upTo(more.join(' / '), 60);
+        }
+        if (LEVEL_MARK.test(l) || /^\s*(level|niveau)\b/i.test(cleanLine(l))) {
+            let rest = l.replace(LEVEL_MARK, '');
+            const stop = rest.search(EMOJI);
+            if (stop > 0) rest = rest.slice(0, stop);
+            if (LEVEL_WORD.test(rest) || /^\s*(level|niveau)\s*:\s*\S/i.test(cleanLine(l))) return tidy(rest);
+        }
+    }
+    const inline = /(?:🏆|📈|🎯)\s*([^\n📍📅⏰💰💵👥]{3,50})/u.exec(String(text));
+    if (inline && LEVEL_WORD.test(inline[1])) return tidy(inline[1]);
+    for (const l of lines) {
+        const m = /((?:starter(?:in)?|anfänger|beginner|low|mid|high)[^\n?!]{0,40}?(?:\+\+|\+|advanced?|adv\.?|intermediate|expert|exp\b)(?:\s*\(c[12]\))?(?:\s*(?:\/|-|–|bis)\s*[^\n?!]{0,25}?(?:\+\+|\+|advanced?|adv\.?|intermediate|expert|exp\b))?)/i.exec(l);
+        if (m) return tidy(m[1]);
     }
     return null;
 }
-function postLevel(text) {
-    for (const l of String(text).split('\n')) {
-        if (/^\s*(📈|🎯)/u.test(l) || /^\s*level\s*:/i.test(l)) return cleanLine(l).replace(/^level\s*:\s*/i, '').slice(0, 50) || null;
-    }
-    const m = /\b((?:low|mid|high)[\s–/-]*(?:mid|high)?[\s–/-]*(?:advanced|adv|intermediate|exp\w*)|anfänger\w*|beginner|starter|c[12])\b/i.exec(String(text));
-    return m ? m[1] : null;
+// How many players are needed: "Suche 3 Spieler", "Suche noch 3", "2x Mid. Adv.", "Looking for 2", "ein Team" = 2.
+const NUM = { ein: 1, eine: 1, einen: 1, einer: 1, one: 1, a: 1, zwei: 2, two: 2, drei: 3, three: 3, team: 2 };
+function neededCount(text) {
+    const t = String(text).toLowerCase();
+    if (/\b(such\w*|brauch\w*)\s+(noch\s+)?ein(en)? team\b/.test(t)) return 2;
+    let m = /\b(?:such\w*|gesucht|brauch\w*|looking for|need|find|fehl\w*)\s+(?:noch\s+)?(?:ganz dringend noch\s+|spontan\s+|sehr spontane?\s+)?(\d|ein(?:e[nr]?)?|zwei|drei|one|two|three|a)\b(?:\s*(?:x\s*)?(?:sehr\s+)?(?:spontane?\s+)?(?:padel\s+)?(?:spieler|personen?|person|mitspieler|players?|leute|dame))?/.exec(t);
+    if (m) return NUM[m[1]] || Number(m[1]) || null;
+    m = /\bnoch\s+(\d)\b|\b(\d)\s+noch\b/.exec(t);
+    if (m) return Number(m[1] || m[2]);
+    m = /\bein team\b/.exec(t);
+    if (m) return 2;
+    m = /(?:📈|level)[^\n]*?\b(\d)\s*x\b/u.exec(t);
+    return m ? Number(m[1]) : null;
+}
+// A short follow-up of the poster: full ("Voll"), or how many are still needed ("Noch 2", "1 noch", "*2 Spieler").
+function followUp(text) {
+    const t = String(text).trim().toLowerCase();
+    if (t.length > 60) return null;
+    if (/^\W*(voll|full|ausgebucht|vergeben|erledigt|done|gefunden|found|geschlossen|closed)\b/.test(t) || /^\W*(sind|ist|wir sind)\s+(jetzt\s+)?voll\b/.test(t)) return { full: true };
+    const m = /^\W*(?:\*\s*)?(?:noch\s+(\d)|(\d)\s+noch|(?:such\w*|wir such\w*)\s+noch\s+(\d|ein\w*)|(\d)\s+(?:spieler|personen?|mitspieler))/.exec(t);
+    if (m) { const v = m[1] || m[2] || m[3] || m[4]; return { needed: NUM[v] || Number(v) }; }
+    return null;
 }
 function parsePost(text, nowMs) {
-    return { day: postDay(text, nowMs), time: postTime(text), place: postPlace(text), level: postLevel(text) };
+    const times = postTimes(text);
+    return { day: postDay(text, nowMs), time: times.length ? times.map(x => x.label).join(' / ') : null,
+             starts: times.map(x => x.start).filter(x => x !== null), place: postPlace(text), level: postLevel(text),
+             needed: neededCount(text) };
 }
+function todayUtc(nowMs) { const n = viennaParts(nowMs); return Date.UTC(n.year, n.month - 1, n.day); }
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function dayLabel(dayMs, nowMs) {
     if (dayMs === null || dayMs === undefined) return null;
@@ -237,15 +344,25 @@ function pastIds(active, nowMs) {
 }
 
 // The alert: what and when first (like the other Live alerts), the whole post folded.
-function buildTelegramMessage({ senderName, groupName, inviteLink, text, also, nowMs }) {
+function buildTelegramMessage({ senderName, groupName, inviteLink, text, also, nowMs, needed }) {
     const p = parsePost(text, nowMs);
-    const head = [dayLabel(p.day, nowMs), p.time, p.place].filter(Boolean).map(escapeHtml).join(' · ');
+    const want = needed !== undefined && needed !== null ? needed : p.needed;
+    const still = needed !== undefined && needed !== null && p.needed && needed < p.needed;
+    const count = want ? (still ? `${want} still needed` : `${want} needed`) : '';
+    const head = [dayLabel(p.day, nowMs), p.time, p.place].filter(Boolean).map(escapeHtml).concat(count ? [`<u>${count}</u>`] : []).join(' · ');
     const first = escapeHtml(String(text).split('\n').map(s => s.trim()).find(Boolean) || '').slice(0, 80);
     let groups = groupHtml(groupName, inviteLink);
     if (also && also.length) groups += ` · also in ${also.map(g => groupHtml(g.name, g.link)).join(', ')}`;
-    return ['<b>WHATSAPP · PLAYER WANTED</b>', `<b>${head || first}</b>`, p.level ? `Level ${escapeHtml(p.level)}` : '',
+    return ['🟫 <b>WHATSAPP · PLAYER WANTED</b>', `<b>${head || first}</b>`, p.level ? `Level ${escapeHtml(p.level)}` : '',
             `<blockquote expandable>${escapeHtml(text)}</blockquote>`, `👤 ${escapeHtml(senderName)} · ${groups}`]
         .filter(Boolean).join('\n');
+}
+// The same game posted again by the same person (also hours later): same day and same first time.
+function sameGame(a, b, nowMs) {
+    const pa = parsePost(a, nowMs), pb = parsePost(b, nowMs);
+    if (pa.day === null || pa.day !== pb.day) return false;
+    if (pa.starts.length && pb.starts.length) return pa.starts[0] === pb.starts[0];
+    return similarity(tokens(cleanText(a)), tokens(cleanText(b))) >= 0.6;
 }
 // One message for everything that arrived during the quiet hours (Telegram allows 4096 characters).
 function buildDigest(entries) {
@@ -381,5 +498,5 @@ function createHandler(getKey, getActive, nowFn, getInfo) {
     };
 }
 
-module.exports = { parsePost, dayLabel, pastIds, unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters,
+module.exports = { parsePost, dayLabel, pastIds, unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters, skipReason, postTimes, postTime, postPlace, postLevel, neededCount, followUp, sameGame,
     cleanText, tokens, similarity, findDuplicate, buildTelegramMessage, buildDigest, signature, verifyRequest, purgeExpired, stillShared, backupsToDelete, createHandler };
