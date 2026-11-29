@@ -6,8 +6,8 @@
    "since": "2026-11-28T20:55:22+00:00"
   },
   "zii": {
-   "note": null,
-   "pending": true,
+   "note": 666,
+   "pending": false,
    "since": "2026-11-29T01:01:53+00:00"
   }
  },
