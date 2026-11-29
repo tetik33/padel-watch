@@ -375,12 +375,24 @@ def due(now):
     return (now - last).total_seconds() >= EVERY_MIN * 60 - 30
 
 
-def tidy_sent(sent, today):
-    """Alerts of events that are over: deleted (or shortened when Telegram no longer allows deleting)."""
+def tidy_sent(sent, today, state=None, now=None):
+    """Alerts that are not useful any more (event over, started, full or cancelled): deleted
+    (or shortened when Telegram no longer allows deleting)."""
     keep = []
     for m in sent if isinstance(sent, list) else []:
-        if m.get("day") and m["day"] < today.isoformat():
-            W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'event'))}</s> · over")
+        why = "over" if m.get("day") and m["day"] < today.isoformat() else ""
+        ev = ((state or {}).get(m.get("source")) or {}).get(m.get("key")) if m.get("key") else None
+        if not why and ev:
+            status = (ev.get("status") or "").lower()
+            if "cancel" in status:
+                why = "cancelled"
+            elif not m.get("was_full") and ("complet" in status or (ev.get("count") is not None and ev.get("cap")
+                                                                 and ev["count"] >= ev["cap"])):
+                why = "full"
+            elif now and ev.get("start") and m.get("day") == today.isoformat() and ev["start"] <= f"{now:%H:%M}":
+                why = "started"
+        if why:
+            W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'event'))}</s> · {why}")
         else:
             keep.append(m)
     return keep
@@ -442,10 +454,13 @@ def main(now=None, pages=None):
                 continue
             if mid is not True:
                 sent.append({"mid": mid, "day": ev["day"], "label": f"{SOURCES[source]['name']} · {ev['title']}",
+                             "source": source, "key": key,
+                             "was_full": bool(ev.get("count") is not None and ev.get("cap") and ev["count"] >= ev["cap"]),
                              "sent": W.now_utc().isoformat(timespec="seconds")})
         # an event that is no longer listed is remembered until its day: if it comes back, no second alert
         state[source] = {**{k: v for k, v in old.items() if v.get("day", "") >= now.date().isoformat()}, **events}
         failed = failed or not ok
+    sent = tidy_sent(sent, now.date(), state, now)          # full / cancelled / started since the alert
     save(STATE_FILE, state)
     save(SENT_FILE, sent)
     return 3 if failed else 0

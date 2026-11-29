@@ -178,6 +178,32 @@ TOPIC_NAMES = {"alerts": "Live alerts", "week": "Plan my week", "urgent": "Urgen
                "tournaments": "Tournaments", "status": "Status & problems"}
 
 
+VERSIONS_FILE = pathlib.Path("versions.txt")    # "<stamp> <path>" per code file, written with every update
+
+
+def file_stamp(path):
+    """8 characters that change when the file changes (line endings ignored), or None when it is missing."""
+    import hashlib
+    try:
+        data = pathlib.Path(path).read_bytes().replace(b"\r", b"")
+    except OSError:
+        return None
+    return hashlib.sha256(data).hexdigest()[:8]
+
+
+def versions():
+    """{path: stamp} from versions.txt (empty when there is none)."""
+    out = {}
+    try:
+        for line in VERSIONS_FILE.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) == 2 and not line.startswith("#"):
+                out[parts[1]] = parts[0]
+    except OSError:
+        pass
+    return out
+
+
 def topics():
     try:
         data = json.loads(TOPICS_FILE.read_text(encoding="utf-8"))
@@ -263,6 +289,30 @@ def retire(message_id, sent_iso, short_text):
     if age < 47 and delete(message_id):
         return True
     return edit(message_id, short_text, buttons=[])
+
+
+LAST_FILE = state_file("last_answers.json")   # {kind: {"mids": [...], "sent": iso}}: only the newest answer stays
+
+
+def keep_last(kind, mids, file=None):
+    """A new answer of this kind (WhatsApp summary, tournament list, help…): the previous one is removed,
+    so the chat keeps only the newest. Returns True when the file changed (save it)."""
+    path = pathlib.Path(file) if file else LAST_FILE   # each workflow its own file: saving one never overwrites another
+    mids = [m for m in (mids if isinstance(mids, (list, tuple)) else [mids]) if m]
+    if not mids:
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    old = data.get(kind) or {}
+    for m in old.get("mids", []):
+        if m not in mids:
+            retire(m, old.get("sent"), "<i>· replaced by a newer message ·</i>")
+    data[kind] = {"mids": mids, "sent": now_utc().isoformat(timespec="seconds")}
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return True
 
 
 def telegram_send(text):

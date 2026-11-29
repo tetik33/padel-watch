@@ -203,16 +203,31 @@ def alert_items(events, old):
     return out
 
 
-def tidy_sent(today):
-    """Alerts of events that are over: deleted (or shortened when Telegram no longer allows deleting)."""
+def event_over(e, day, now, was_full=False):
+    """'full' / 'over' when the alert is not useful any more (full only counts when it had room at the alert)."""
+    if not was_full and e.get("count") is not None and e.get("cap") and e["count"] >= e["cap"]:
+        return "full"
+    m = re.search(r"\bat\s+(\d{1,2}):(\d{2})", e.get("when") or "")
+    if m and day == now.date().isoformat() and int(m.group(1)) * 60 + int(m.group(2)) <= now.hour * 60 + now.minute:
+        return "over"
+    return ""
+
+
+def tidy_sent(today, events=None, now=None):
+    """Alerts that are not useful any more (event over, started, full or gone from the page): deleted
+    (or shortened when Telegram no longer allows deleting)."""
     try:
         sent = json.loads(SENT_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         sent = []
     keep = []
     for m in sent if isinstance(sent, list) else []:
-        if m.get("day") and m["day"] < today.isoformat():
-            W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'Sun Set event'))}</s> · over")
+        why = "over" if m.get("day") and m["day"] < today.isoformat() else ""
+        if not why and events:
+            e = events.get(m.get("label"))
+            why = "no longer listed" if e is None else event_over(e, m.get("day"), now or dt.datetime.now(TZ), m.get("was_full"))
+        if why:
+            W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'Sun Set event'))}</s> · {why}")
         else:
             keep.append(m)
     return keep
@@ -333,7 +348,7 @@ def main():
         set_output("changed", "false")
         return
 
-    sent = tidy_sent(dt.datetime.now(TZ).date())
+    sent = tidy_sent(dt.datetime.now(TZ).date(), events)
     result = build_changes(events, old)
     if result:
         title, message = result
@@ -348,7 +363,9 @@ def main():
                 print("Telegram did not take the alert. The old list is kept, so the next run sends it again.")
                 sys.exit(3)
             if mid is not True:
+                e = events.get(label) or {}
                 sent.append({"mid": mid, "day": day.isoformat() if day else "", "label": label,
+                             "was_full": bool(e.get("count") is not None and e.get("cap") and e["count"] >= e["cap"]),
                              "sent": W.now_utc().isoformat(timespec="seconds")})
         set_output("changed", "true")
     else:

@@ -10,6 +10,8 @@ Sends a Telegram message for new such tournaments and when a tournament becomes 
 MODE=report (button "Padel Austria events") sends the whole list of matching events now.
 """
 import datetime as dt
+import html
+import json
 import os
 import pathlib
 import re
@@ -369,13 +371,46 @@ def run(page=None, all_cards=None, now=None):
     print("Registration texts seen:", dict(Counter(c["status"] or "(none)" for c in cards)))
     print(f"{sum(1 for c in cards if wanted(c))} pass all rules (open, not full, time).")
     old = load_state()
+    good = {key_of(c) for c in cards if wanted(c)}
+    sent = tidy_sent(load_json(SENT, []), good, now)
     msg = build(cards, old, forced, now)
     if msg:
         title, parts = msg
+        mids = []
         for i, part in enumerate(parts):
-            notify(title if i == 0 else f"{title} ({i + 1}/{len(parts)})", part, URL, topic="tournaments")
+            mids.append(notify(title if i == 0 else f"{title} ({i + 1}/{len(parts)})", part, URL, topic="tournaments"))
             time.sleep(1)
+        mids = [m for m in mids if m and m is not True]
+        if forced:                                   # the list on the button replaces the previous list
+            W.keep_last("tournaments_list", mids, file="state/last_tournaments.json")
+        elif old is not None and mids:               # an alert: removed once none of its tournaments is open any more
+            keys = [k for k in good if k not in old or not old[k]]
+            if keys:
+                sent.append({"mids": mids, "keys": keys, "sent": W.now_utc().isoformat(timespec="seconds"), "label": title})
+    SENT.write_text(json.dumps(sent, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     save_state(cards)
+
+
+SENT = W.state_file("tournaments_sent.json")
+
+
+def load_json(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def tidy_sent(sent, good, now):
+    """Tournament alerts whose tournaments are all closed, full or over: deleted (or shortened after 48 h)."""
+    keep = []
+    for m in sent if isinstance(sent, list) else []:
+        if any(k in good for k in m.get("keys", [])):
+            keep.append(m)
+            continue
+        for mid in m.get("mids", []):
+            W.retire(mid, m.get("sent"), f"<s>{html.escape(m.get('label', 'tournament'))}</s> · closed, full or over")
+    return keep
 
 
 def main():

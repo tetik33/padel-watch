@@ -2,6 +2,7 @@
 import datetime as dt
 import html
 import json
+import pathlib
 import os
 import re
 import sys
@@ -99,6 +100,9 @@ COMMANDS = {
     "/urgent": "urgent",
     "/stop": "stop",
     "/start": "menu",
+    "reset": "reset",
+    "/reset": "reset",
+    "fresh start": "reset",
     "/menu": "menu",
     "menu": "menu",
 }
@@ -240,8 +244,9 @@ def wiz_render(st):
 def wiz_send_first():
     text, markup = wiz_render(None)
     try:
-        tg("sendMessage", chat_id=CHAT, text=text, parse_mode="HTML", reply_markup=markup,
-           message_thread_id=W.topic("urgent"))
+        res = tg("sendMessage", chat_id=CHAT, text=text, parse_mode="HTML", reply_markup=markup,
+                 message_thread_id=W.topic("urgent"))
+        keep("urgent_info", (res or {}).get("result", {}).get("message_id"))
     except Exception as exc:
         print(f"WARNING: could not send the urgent menu ({type(exc).__name__}).")
 
@@ -262,7 +267,7 @@ def wiz_start(st, first, last):
         opts.append("main")
     flag = read_flag()
     if flag and flag["opts"] == opts:
-        say(f"🚨 Urgent mode is already on with these settings ({opts_text(opts)}).", topic="urgent")
+        say(f"🚨 Urgent mode is already on with these settings ({opts_text(opts)}).", topic="urgent", slot="urgent_info")
         return False
     set_urgent(True, opts)
     dispatch("urgent")
@@ -278,7 +283,7 @@ def wiz_start(st, first, last):
     if minutes >= 4:
         text += (f"\n⏱ One round takes about {minutes:.0f} minutes with this many days, so a message can come a "
                  "little later." + ("" if st["main"] else " 'Main 4 only' makes it about twice as fast."))
-    say(text + "\n\nThe live board follows in a few minutes.", topic="urgent")
+    say(text + "\n\nThe live board follows in a few minutes.", topic="urgent", slot="urgent_info")
     return True
 
 def wiz_run(ops):
@@ -462,13 +467,36 @@ def mute_send_menu():
         print(f"WARNING: could not send the mute menu ({type(exc).__name__}).")
 
 HELP = (
-    "Buttons: Plan next week · Urgent padel · WhatsApp summary · Community events · Meetup events · Tournaments.\n"
+    "Buttons: Plan next week · Urgent padel · WhatsApp summary · Community events · Tournaments · Mute.\n"
     "Community events: Sun Set, PadelBlast, Zii Padel and Meetup together, or one organizer.\n"
-    "Mute: silence Sun Set, tournaments, Meetup or the urgent search for 2 hours up to 7 days.\n"
+    "Mute: silence Sun Set, PadelBlast & Zii, tournaments, Meetup or the urgent search for 2 hours up to 7 days.\n"
     "Urgent padel: pick Next 3 days, 7 days evenings, 14 days or Custom (days, weekdays, times).\n"
     "The live board in the Urgent topic has Stop, Pause 2 h and +48 h.\n\n"
-    "You can also type: stop · extend · sun set · meetup · status · help"
+    "You can also type: stop · extend · community · meetup · status · help · reset"
 )
+
+RESET_TEXT = ("🧹 <b>FRESH START?</b>\n"
+              "All 5 topics are deleted with every message in them, then made again, empty. "
+              "The pinned messages come back, the checks go on as before. Your settings stay.\n"
+              "<i>This cannot be undone.</i>")
+
+
+def fresh_start():
+    """🧹 reset: the five topics are deleted with all their messages (no 48-hour limit for whole topics),
+    made again, and the bot forgets its old message numbers. The other programs find the new topics by themselves."""
+    for name, tid in W.topics().items():
+        try:
+            tg("deleteForumTopic", chat_id=CHAT, message_thread_id=tid)
+        except Exception as exc:  # noqa: BLE001
+            print(f"Topic {name} could not be deleted ({type(exc).__name__}): probably already gone.")
+    for f in (str(W.TOPICS_FILE), PINNED_FILE, str(W.LAST_FILE)):
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+    LAST_DIRTY.clear()
+    ensure_topics()                                       # new topics, saved to GitHub
+    commit_files("Fresh start", add=[PINNED_FILE, str(W.LAST_FILE)])
+    say("🧹 Fresh start done. Everything new appears in these topics from now on.\n\n" + HELP, topic="status", slot="help")
+    update_status(force=True, create=True)
 
 def tg(method, **params):
     http_timeout = params.pop("_timeout", 20)
@@ -495,13 +523,30 @@ def tg(method, **params):
             time.sleep(2 * (attempt + 1))
     raise err
 
-def say(text, markup=None, topic="status", html_mode=False):
-    """Sends a reply into a topic (Status & problems unless another is named). Returns its message id, or None."""
+IPHONE_LATE_MIN = 75       # urgent on: the iPhone checks every 30 minutes, ⚠️ after this long without one
+LAST_DIRTY = []   # "only the newest answer stays": the file must be saved at the end of the run
+EPHEMERAL = []    # short confirmations ("📌 Status updated."): deleted at the end of the run
+
+
+def keep(slot, mid):
+    """Only the newest answer of this kind stays in the chat; the previous one is removed."""
+    if slot and mid and W.keep_last(slot, mid):
+        LAST_DIRTY.append(1)
+
+
+def say(text, markup=None, topic="status", html_mode=False, slot=None):
+    """Sends a reply into a topic (Status & problems unless another is named). Returns its message id, or None.
+    slot: the kind of answer; the previous answer of the same kind is removed (see keep)."""
     try:
         res = tg("sendMessage", chat_id=CHAT, text=text, reply_markup=markup or keyboard(),
                  message_thread_id=W.topic(topic), parse_mode="HTML" if html_mode else None,
                  disable_web_page_preview="true")
-        return (res or {}).get("result", {}).get("message_id")
+        mid = (res or {}).get("result", {}).get("message_id")
+        if slot == "ephemeral":
+            EPHEMERAL.append(mid)
+        else:
+            keep(slot, mid)
+        return mid
     except Exception as exc:
         print(f"WARNING: reply failed ({type(exc).__name__}).")
         return None
@@ -655,12 +700,12 @@ def community_show(mid, which):
     msgs = CL.build(which, events, now, unread)
     if not (mid and W.edit(mid, msgs[0], CL.buttons(which))):
         W.send(msgs[0], "alerts", buttons=CL.buttons(which))
-    for m in msgs[1:]:
-        W.send(m, "alerts")
+    extra = [W.send(m, "alerts") for m in msgs[1:]]
+    keep("community", [mid] + extra)
 
 
-def say_html(text, topic="status"):
-    return say(text, topic=topic, html_mode=True)
+def say_html(text, topic="status", slot=None):
+    return say(text, topic=topic, html_mode=True, slot=slot)
 
 def meetup_fetch(timeout=15):
     try:
@@ -932,8 +977,8 @@ BOARD_FILE = "state/urgent_board.json"
 def finish_board(reason):
     """The urgent search ended: the live board says so, the 'new court' messages are removed."""
     st = _json_read(BOARD_FILE)
-    if st.get("board"):
-        W.edit(st["board"], f"🚨 <b>URGENT · PADELDOME &amp; MORE</b>\n{html.escape(reason)}", buttons=[])
+    if st.get("board"):                    # the board goes away (only the newest urgent message stays)
+        W.retire(st["board"], st.get("board_sent"), f"🚨 <b>URGENT · PADELDOME &amp; MORE</b>\n{html.escape(reason)}")
     for p in st.get("pings", []):
         W.retire(p.get("mid"), p.get("sent"), f"<s>{html.escape(p.get('label', 'free court'))}</s> · search ended")
 
@@ -949,12 +994,20 @@ def read_commands(wait=0):
         if cb:
             if str((cb.get("message") or {}).get("chat", {}).get("id")) != str(CHAT):
                 continue
-            try:
-                tg("answerCallbackQuery", callback_query_id=cb["id"])
-            except Exception:
-                pass
             mid = (cb.get("message") or {}).get("message_id")
             data = cb.get("data") or ""
+            toast = {"rn:gh": "✅ Got it. In Status & problems: send me the new expiry date.",
+                     "rn:wa": "✅ Noted: WhatsApp opened.", "rn:wb": "✅ Noted: logged in to Wispbyte."}.get(data)
+            try:                                       # a short note on your screen, so the tap is confirmed at once
+                tg("answerCallbackQuery", callback_query_id=cb["id"], text=toast)
+            except Exception:
+                pass
+            if data in ("rs:yes", "rs:no"):            # 🧹 fresh start: confirmed or cancelled
+                if data == "rs:yes":
+                    cmds.append("reset_yes")
+                elif mid:
+                    W.delete(mid)
+                continue
             if data in RENEW_KEYS:                     # ✅ in the pinned renewals message (keeps its buttons)
                 RENEW.append(RENEW_KEYS[data])
                 continue
@@ -1154,6 +1207,20 @@ def gather(now):
                 m["t"] = None
             m["count"] = len([l for l in body.splitlines()[1:] if l.strip()])
     info["meetup"] = m
+    # PadelBlast + Zii Padel (read inside the Sun Set run)
+    cm = {"muted": W.muted("community"), "t": None, "counts": {}, "bad": []}
+    try:
+        cm["t"] = dt.datetime.fromisoformat(pathlib.Path("state/community_last.txt").read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        pass
+    saved = CL.load_json("state/community_events.json")
+    today = now.astimezone(ZoneInfo("Europe/Vienna")).date().isoformat()
+    for src, name in (("padelblast", "PadelBlast"), ("zii", "Zii")):
+        evs = (saved.get(src) or {}).values() if isinstance(saved, dict) else []
+        cm["counts"][name] = sum(1 for e in evs if e.get("open") and e.get("day", "") >= today)
+        if W.health_read(src):
+            cm["bad"].append(name)
+    info["community"] = cm
     # WhatsApp bridge
     wa = {"configured": wa_configured(), "state": None, "n": 0, "queued": 0}
     if wa["configured"]:
@@ -1162,11 +1229,22 @@ def gather(now):
             wa["state"] = str(data.get("whatsapp", "connected"))
             wa["n"] = int(data.get("activeGames", 0) or 0)
             wa["queued"] = int(data.get("queued", 0) or 0)
+            wa["telegram"] = data.get("telegram") or {}
+            wa["pending"] = int(data.get("pending", 0) or 0)
+            wa["files"] = data.get("files") or {}
+            wa["answered"] = True
+            ip = data.get("iphone") or {}
+            wa["iphone_v"] = ip.get("v") if ip else None
+            try:
+                wa["iphone"] = dt.datetime.fromisoformat(str(ip.get("at", "")).replace("Z", "+00:00")) if ip else None
+            except ValueError:
+                wa["iphone"] = None
         except WaCertError:
             wa["state"] = "wrong_cert"
         except Exception:  # noqa: BLE001
             wa["state"] = "unreachable"
     info["wa"] = wa
+    info["tests"] = tests_result()
     try:
         info["urgent_t"], info["urgent_failed"] = run_times(WORKFLOW)
     except Exception:  # noqa: BLE001
@@ -1209,6 +1287,13 @@ def status_text(info):
         late = m["t"] is None or (now - m["t"]).total_seconds() > 20 * 60
         count = f" · {m['count']} event{'' if m['count'] == 1 else 's'}" if m["count"] is not None else ""
         lines.append(f"🤝 Meetup — {'⚠️ ' if late else ''}updated {time_ago(m['t'], now)}{count} ({CADENCE['meetup']})")
+    cm = info.get("community") or {}
+    if cm.get("muted"):
+        lines.append(f"🏟 PadelBlast & Zii — 🔕 muted until {stamp(cm['muted'])}")
+    elif cm:
+        open_ = " · ".join(f"{n} {c} open" for n, c in cm["counts"].items())
+        bad = f"⚠️ could not read {', '.join(cm['bad'])} · " if cm["bad"] else ""
+        lines.append(f"🏟 PadelBlast & Zii — {bad}updated {time_ago(cm['t'], now)} · {open_} (every 10 min)")
     wa = info["wa"]
     req = f"{wa['n']} open request{'' if wa['n'] == 1 else 's'}"
     if not wa["configured"]:
@@ -1224,6 +1309,14 @@ def status_text(info):
     else:
         lines.append(f"📱 WhatsApp — live tracking · {req}"
                      + (f" · 🌙 {wa['queued']} waiting for the morning" if wa["queued"] else ""))
+    if wa["configured"] and wa["state"] not in ("unreachable", "wrong_cert"):
+        t = wa.get("iphone")
+        if t is None:
+            lines.append("📲 Padelzone (iPhone) — not reported yet (on the iPhone once: setup server)")
+        else:
+            late = info["flag"] and (now - t).total_seconds() > IPHONE_LATE_MIN * 60
+            lines.append(f"📲 Padelzone (iPhone) — {'⚠️ ' if late else ''}last check {time_ago(t, now)}"
+                         + (" (every 30 min while urgent is on)" if info["flag"] else " (on request)"))
     flag = info["flag"]
     if not flag:
         lines.append("🚨 Urgent search — off")
@@ -1374,11 +1467,11 @@ def handle_renewals(data, now):
         if key == "github_token":
             data["await_date"] = now.isoformat(timespec="seconds")
             say("🔑 Send me the new expiry date of the GitHub token, for example 12.03.2027 "
-                "(it is shown on the token page on GitHub).")
+                "(it is shown on the token page on GitHub).", slot="renew")
         else:
             renew_done(data, key, today)
             nxt = dt.date.fromisoformat(data[key]) + dt.timedelta(days=CYCLE_DAYS)
-            say(f"✅ Noted. Next time by {nxt:%a %d.%m.}")
+            say(f"✅ Noted. Next time by {nxt:%a %d.%m.}", slot="renew")
         changed = True
     RENEW.clear()
     waiting = data.get("await_date")
@@ -1393,9 +1486,9 @@ def handle_renewals(data, now):
                 renew_done(data, "github_token", today, day)
                 data.pop("await_date", None)
                 say(f"✅ Saved: the GitHub token now expires {day:%a %d.%m.%Y}. "
-                    "Remember to put the new token into cron-job.org.")
+                    "Remember to put the new token into cron-job.org.", slot="renew")
             else:
-                say("Please send the date like this: 12.03.2027")
+                say("Please send the date like this: 12.03.2027", slot="renew")
             changed = True
         else:
             data.pop("await_date", None)
@@ -1405,6 +1498,35 @@ def handle_renewals(data, now):
 
 
 # ---- 📌 3 · problems ------------------------------------------------------------------------------
+QUIET_PROBLEMS = ("tests_failed", "versions")     # shown in the pinned problems message only, never as a notification
+
+
+def tests_result():
+    """The newest finished run of the Tests on GitHub: {'ok': bool, 'url': …} or None (unknown)."""
+    try:
+        runs = gh(f"actions/workflows/tests.yml/runs?per_page=1&status=completed&branch={REF}").get("workflow_runs", [])
+    except Exception:  # noqa: BLE001
+        return None
+    if not runs:
+        return None
+    return {"ok": runs[0].get("conclusion") in ("success", "skipped", "cancelled"), "url": runs[0].get("html_url", "")}
+
+
+def version_problems(wa):
+    """Files that do not match the newest update (versions.txt): [(place, file name)]."""
+    out = []
+    for path, stamp in W.versions().items():
+        name = path.rsplit("/", 1)[-1]
+        if W.file_stamp(path) != stamp:
+            out.append(("GitHub", name))
+        elif path.startswith("backup/whatsapp_server/") and wa.get("answered"):
+            if (wa.get("files") or {}).get(name) != stamp:
+                out.append(("Wispbyte", name))
+        elif path == "backup/padelzone/padelzone_check.py" and wa.get("answered") and wa.get("iphone"):
+            if wa.get("iphone_v") != stamp:                  # the iPhone says which file it runs at every check
+                out.append(("iPhone", name))
+    return out
+
 def find_problems(info, pstate):
     """{key: (label, what happened, what to do)} for everything that is broken right now."""
     now = info["now"]
@@ -1424,9 +1546,37 @@ def find_problems(info, pstate):
         if h and h["fails"] >= 2:
             problem, action = W.explain(h["detail"] or "no data found")
             out[key] = (W.HEALTH_NAMES[key], problem, action)
+    tests = info.get("tests")
+    if tests and not tests["ok"]:
+        out["tests_failed"] = ("🧪 Tests", "the tests failed after the last upload" + (f" ({tests['url']})" if tests.get("url") else ""),
+                               "Usually a file is missing or old: open the link and send the result to Claude.")
+    bad = version_problems(info.get("wa") or {})
+    if bad:
+        where = {}
+        for place, name in bad:
+            where.setdefault(place, []).append(name)
+        out["versions"] = ("🧩 Update", "files from different updates: " + " · ".join(f"{k}: {', '.join(v)}" for k, v in where.items()),
+                           "Upload these files from the newest package again (Wispbyte: then Restart; "
+                           "iPhone: replace padelzone_check.py in a-Shell).")
     for key, a in W._alerts_read().items():
         out["alert_" + key] = ("🤖 Telegram bot", a.get("problem", "unexpected error"), "Press the button again; if it repeats, send the log to Claude.")
     wa = info["wa"]
+    flag = info.get("flag")
+    t = wa.get("iphone")
+    quiet = is_quiet(now) or (flag and flag.get("pause") and flag["pause"] > now)
+    if flag and t and not quiet and (now - t).total_seconds() > 2 * 3600 \
+            and (now - flag["since"]).total_seconds() > 2 * 3600:
+        out["iphone_late"] = ("📲 Padelzone (iPhone)", f"no check from the iPhone for {time_ago(t, now).replace(' ago', '')}",
+                              "Open the iPhone: Low Power Mode or a switched-off automation stops the Shortcut. "
+                              "Run 'Padelzone urgent run' once by hand.")
+    tgh = wa.get("telegram") or {}
+    if tgh.get("errorAt") and (not tgh.get("okAt") or tgh["errorAt"] > tgh["okAt"]):
+        err = str(tgh.get("error", ""))
+        token = "unauthorized" in err.lower()
+        out["wa_telegram"] = ("📱 WhatsApp bridge",
+                              f"Telegram refuses its messages ({err[:60]})" + (f" · {wa.get('pending')} posts waiting" if wa.get("pending") else ""),
+                              "The bot token on Wispbyte is old: put the current token into secrets.json and .env there, then Restart."
+                              if token else "Usually temporary. If it stays, send the Wispbyte console to Claude.")
     if wa["state"] == "unreachable":
         since = pstate.get("wa_down_since") or now.isoformat(timespec="seconds")
         pstate["wa_down_since"] = since
@@ -1484,7 +1634,7 @@ def problem_notes(problems, pstate, now):
         entry = opened.get(key)
         if entry is None:
             entry = opened[key] = {"since": now.isoformat(timespec="seconds"), "note": None,
-                                   "pending": not key.startswith("alert_")}   # bot alerts already sent their own message
+                                   "pending": not key.startswith("alert_") and key not in QUIET_PROBLEMS}
             changed = True
         if entry.get("pending") and not is_quiet(now):
             entry["note"] = W.telegram_send(
@@ -1513,6 +1663,12 @@ def pinned_show(ids, kind, text, markup=None, create=False):
             except Exception:  # noqa: BLE001
                 pass
         create = True
+    if create and ids.get(kind):        # made again (/start): the old one is unpinned and removed
+        for method in ("unpinChatMessage", "deleteMessage"):
+            try:
+                tg(method, chat_id=CHAT, message_id=ids[kind])
+            except Exception:  # noqa: BLE001
+                pass
     mid = None if create else ids.get(kind)
     if mid:
         try:
@@ -1552,8 +1708,9 @@ def update_status(force=False, create=False):
         ids = pinned_ids()
         new_ids = False
         # order: problems, renewals, status — the status is pinned last, so it shows at the top
-        new_ids |= pinned_show(ids, "problems", problems_text(problems, pstate, now))
-        new_ids |= pinned_show(ids, "renewals", renewals_text(rdata, today), renewals_markup(rdata, today))
+        # /start makes all three again: after "Clear history" they are gone on your phone, but not for the bot
+        new_ids |= pinned_show(ids, "problems", problems_text(problems, pstate, now), create=create)
+        new_ids |= pinned_show(ids, "renewals", renewals_text(rdata, today), renewals_markup(rdata, today), create=create)
         new_status = pinned_show(ids, "status", status_text(info), create=create)
         if new_ids and not new_status and ids.get("status"):
             try:                                   # keep the status on top of the pinned bar
@@ -1593,75 +1750,80 @@ def process(cmds, other):
             elif cmd == "urgent":
                 wiz_send_first()
             elif cmd.startswith("quick:") and cmd[6:] in PRESETS:
-                say_html(quick_start(PRESETS[cmd[6:]]), topic="urgent")
+                say_html(quick_start(PRESETS[cmd[6:]]), topic="urgent", slot="urgent_info")
                 started_now = True
             elif cmd == "pause_urgent":
                 until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=2)
                 mute_set(["urgent"], until)
-                say(f"🔕 Urgent search paused until {vienna(until):%H:%M}.", topic="urgent")
+                say(f"🔕 Urgent search paused until {vienna(until):%H:%M}.", topic="urgent", slot="urgent_info")
             elif cmd == "extend":
                 flag = read_flag()
                 if not flag:
-                    say("Urgent mode is not running.", topic="urgent")
+                    say("Urgent mode is not running.", topic="urgent", slot="urgent_info")
                 else:
                     write_flag(True, flag["opts"], pause=flag["pause"], message="Urgent mode extended")
                     ends = vienna(dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=URGENT_MAX_HOURS))
-                    say(f"⏱ Urgent search extended. It now ends {ends:%a %d.%m. %H:%M}.", topic="urgent")
+                    say(f"⏱ Urgent search extended. It now ends {ends:%a %d.%m. %H:%M}.", topic="urgent", slot="urgent_info")
                     started_now = True
             elif cmd == "events":
-                say(events_text(), topic="alerts")
+                say(events_text(), topic="alerts", slot="community")
             elif cmd == "community":
-                W.send(CL.CHOOSE_TEXT, "alerts", buttons=CL.CHOOSE_BUTTONS)
+                keep("community", W.send(CL.CHOOSE_TEXT, "alerts", buttons=CL.CHOOSE_BUTTONS))
             elif cmd == "clist":
                 for mid, which in dict.fromkeys(CLIST):
                     community_show(mid, which)
                 CLIST.clear()
             elif cmd == "meetup":
-                say_html(meetup_text(), topic="alerts")
+                say_html(meetup_text(), topic="alerts", slot="community")
             elif cmd == "mute":
                 mute_send_menu()
             elif cmd == "whatsapp_summary":
                 if not wa_configured():
-                    say("⚪ WhatsApp bridge is not connected (secrets WISPBYTE_URL / WISPBYTE_KEY missing).", topic="alerts")
+                    say("⚪ WhatsApp bridge is not connected (secrets WISPBYTE_URL / WISPBYTE_KEY missing).", topic="alerts", slot="whatsapp")
                 else:
                     try:
                         data = wa_get("/summary")
                         if not data:
-                            say("No active WhatsApp games found right now.", topic="alerts")
+                            say("No active WhatsApp games found right now.", topic="alerts", slot="whatsapp")
                         else:
-                            say_html(wa_summary(data), topic="alerts")
+                            say_html(wa_summary(data), topic="alerts", slot="whatsapp")
                     except WaCertError:
                         say("❌ The WhatsApp server's certificate does not match the GitHub secret WISPBYTE_FINGERPRINT. "
                             "See the pinned 'problems' message.")
                     except Exception as exc:
                         print(f"WARNING: WhatsApp summary failed ({type(exc).__name__}).")
-                        say("❌ Could not reach the WhatsApp server (offline, or the key does not match).", topic="alerts")
+                        say("❌ Could not reach the WhatsApp server (offline, or the key does not match).", topic="alerts", slot="whatsapp")
             elif cmd == "padel_events":
                 note = say("🏆 Reading the Padel-Austria tournaments…", topic="tournaments")
                 dispatch("report", EVENTS_WORKFLOW, note=note)
             elif cmd == "status":
                 update_status(force=True, create=True)
-                say("📌 Status updated.", topic="status")
+                say("📌 Status updated.", topic="status", slot="ephemeral")
+            elif cmd == "reset":
+                keep("reset", W.send(RESET_TEXT, "status", buttons=[[("🧹 Yes, start fresh", "rs:yes"), ("✖️ Cancel", "rs:no")]]))
+            elif cmd == "reset_yes":
+                fresh_start()
             elif cmd == "menu":
-                say(HELP, topic="status")
+                say(HELP, topic="status", slot="help")
+                update_status(force=True, create=True)     # /start also brings back the three pinned messages
             elif cmd == "stop":
                 if urgent_since():
                     finish_board("🛑 Urgent search stopped.")
                     set_urgent(False)
-                    say("🛑 Urgent search stopped.", topic="urgent")
+                    say("🛑 Urgent search stopped.", topic="urgent", slot="urgent_info")
                 else:
-                    say("The urgent search was not running.", topic="urgent")
+                    say("The urgent search was not running.", topic="urgent", slot="urgent_info")
         except Exception as exc:
             print(f"ERROR: could not handle '{cmd}' ({type(exc).__name__}).")
             W.annotate(f"Telegram bot · {cmd}", exc)
             failed = True
             try:
-                say(f"⚠️ That did not work this time ({type(exc).__name__}). Please press the button again.")
+                say(f"⚠️ That did not work this time ({type(exc).__name__}). Please press the button again.", slot="error")
             except Exception:  # noqa: BLE001
                 pass
     awaiting = bool(_json_read(RENEWALS_FILE).get("await_date"))
     if other and not cmds and not wiz_ops and not awaiting:
-        say(HELP, topic="status")
+        say(HELP, topic="status", slot="help")
     if wiz_ops:
         try:
             if wiz_run(wiz_ops):
@@ -1678,7 +1840,7 @@ def process(cmds, other):
             if age_h >= URGENT_MAX_HOURS:
                 finish_board(f"🛑 The urgent search ended by itself after {URGENT_MAX_HOURS} hours.")
                 set_urgent(False)
-                say("🛑 The urgent search ended by itself.", topic="urgent")
+                say("🛑 The urgent search ended by itself.", topic="urgent", slot="urgent_info")
             else:
                 run = last_run()
                 busy = run and run.get("status") in ("queued", "in_progress", "waiting", "pending")
@@ -1693,7 +1855,7 @@ def process(cmds, other):
                 paused = flag["pause"] and flag["pause"] > dt.datetime.now(dt.timezone.utc)
                 if flag["pause"] and not paused:
                     write_flag(True, flag["opts"], since=flag["since"], message="Urgent alerts resumed")
-                    say("▶️ Pause is over. The urgent search continues.", topic="urgent")
+                    say("▶️ Pause is over. The urgent search continues.", topic="urgent", slot="urgent_info")
                 if not paused and not quiet and due and not busy:
                     dispatch("urgent")
         except Exception as exc:
@@ -1701,6 +1863,14 @@ def process(cmds, other):
             failed = True
     update_status(force=bool(cmds) or bool(wiz_ops) or bool(RENEW) or bool(TEXTS))
     remove_taps()
+    while EPHEMERAL:
+        W.delete(EPHEMERAL.pop())
+    if LAST_DIRTY:
+        LAST_DIRTY.clear()
+        try:
+            commit_files("Newest answers", add=[str(W.LAST_FILE)])
+        except Exception as exc:  # noqa: BLE001
+            print(f"WARNING: could not save the newest answers ({type(exc).__name__}).")
     return failed
 
 def main():

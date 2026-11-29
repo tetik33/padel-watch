@@ -802,14 +802,18 @@ def send_telegram(title, message, click, buttons=(), topic=None):
     if len(text) > 3500:  # Telegram's limit is 4096 characters (HTML tags count too)
         text = plain(text)[:3490].rsplit("\n", 1)[0] + "\n…"
     keys = W.markup([[(t, u)] for t, u in list(buttons)[:8]] or [[("Open booking page", click)]])
-    return W._tg("sendMessage", text=telegram_html(text), parse_mode="HTML", disable_web_page_preview="true",
-                 reply_markup=keys, message_thread_id=W.topic(topic)) is not None
+    res = W._tg("sendMessage", text=telegram_html(text), parse_mode="HTML", disable_web_page_preview="true",
+                reply_markup=keys, message_thread_id=W.topic(topic))
+    return (res.get("message_id") if isinstance(res, dict) else None) or (res is not None)
 
 
 def notify(title, message, click, tags="tennis", buttons=(), topic=None):
-    if not send_telegram(title, message, click, buttons, topic):
+    """Sends the message; returns its id (or True). Stops the run when Telegram did not take it."""
+    mid = send_telegram(title, message, click, buttons, topic)
+    if not mid:
         print("Telegram message was not sent (secrets missing or network error).")
         sys.exit(3)
+    return mid
 
 
 def fetch_day(page, url):
@@ -1216,7 +1220,8 @@ def update_board(current, report, new, now, targets, first_run):
     for p in st.get("pings", []):
         loc, date, start = p["key"].split("|")
         still = any(a <= int(start) < e for a, e, _, _ in near.get((date, loc), []))
-        if still and date >= today.isoformat():
+        started = date == today.isoformat() and int(start) <= now.hour * 60 + now.minute
+        if still and date >= today.isoformat() and not started:
             keep.append(p)
         else:
             W.retire(p["mid"], p.get("sent"), f"<s>{esc(p.get('label', 'free court'))}</s> · gone")

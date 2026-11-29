@@ -28,8 +28,19 @@ Threads Settings), the bot creates five topics by itself and every program posts
 | Tournaments | Padel-Austria tournaments | yes |
 | Status & problems | the three pinned messages, problem notes, reminders, Mute menu | problems only |
 
-Old messages tidy up: a new overview replaces the previous one, pings disappear when the court is gone,
-Sun Set, PadelBlast and Zii alerts when the event is over (Telegram lets a bot delete only for 48 hours; older ones are shortened).
+Old messages tidy up by themselves (Telegram lets a bot delete only for 48 hours; older ones are shortened to one grey line):
+
+| Message | Goes away when |
+|---|---|
+| overview, lists, summaries, help | a newer one of the same kind arrives |
+| "new free court" ping | the court is booked or its start time has passed |
+| WhatsApp game | the poster writes "voll", 1 hour after the game started, or the day is over; a post with no day or time after 24 hours |
+| Sun Set, PadelBlast, Zii | the event is full (if it had room at the alert), cancelled, started, gone from the page or over |
+| Tournament alert | none of its tournaments is open any more (closed, full or over) |
+
+**🧹 Fresh start:** type `reset` in the chat and confirm. All five topics are deleted with everything in them
+(whole topics have no 48-hour limit), made again empty, and the pinned messages come back. The Wispbyte server and
+the iPhone find the new topics by themselves. "Clear history" in Telegram does not do this: it only clears your side.
 Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays in the one chat, as before.
 
 ## The three pinned messages in Telegram
@@ -39,6 +50,8 @@ Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays
   with links. Press ✅ after renewing; reminders come at 09:00 and disappear when you press ✅.
 - **problems** – everything that is broken right now, in plain words with what to do. A new problem also
   sends one notification (held from 23:00 to 07:00) that disappears when the problem is solved.
+  Two kinds are shown only here, without a notification, and disappear by themselves:
+  🧪 **Tests failed** after an upload, and 🧩 **Update** – files from different updates (see `versions.txt`).
 
 ## Files
 
@@ -48,6 +61,7 @@ Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays
 | `telegram_bot.py` | the Telegram bot: buttons, pinned messages, urgent search, mute, WhatsApp summary |
 | `shared.py` | helpers used by all programs (settings, saving, Telegram, plain-English errors) |
 | `config.toml` | **all settings** – edit it here on GitHub (pencil icon) |
+| `versions.txt` | a stamp per code file, written with every update: the bot compares it with the files on GitHub, Wispbyte and the iPhone and shows a file that was not uploaded |
 | `state/` | the bot's memory, written automatically – never edit or delete |
 | `tests/` | safety checks, run after every upload ("Tests" in the Actions tab) |
 | `backup/` | copies of code that runs elsewhere (Google script, Wispbyte server, iPhone script) – GitHub does not run it, only tests it |
@@ -57,6 +71,19 @@ Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays
 
 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `WISPBYTE_URL` (`http://<server address>:<port>`), `WISPBYTE_KEY`,
 `MEETUP_EVENTS_URL`. Only with the optional encryption (below): `WISPBYTE_URL` = `https://…` and `WISPBYTE_FINGERPRINT`.
+
+### Where the bot token lives (when you make a new one in BotFather, change it in ALL five places)
+
+| # | Place | Name there |
+|---|---|---|
+| 1 | GitHub → Settings → Secrets and variables → Actions | `TELEGRAM_BOT_TOKEN` |
+| 2 | Wispbyte → Files → `.env` | `TELEGRAM_TOKEN` and `TELEGRAM_BOT_TOKEN` |
+| 3 | Wispbyte → Files → `secrets.json` | `TELEGRAM_TOKEN` (then press Restart) |
+| 4 | iPhone → a-Shell → `padelzone/padelzone_secrets.json` | `token` (or run `python3 padelzone_check.py setup`) |
+| 5 | script.google.com → Meetup project → Project settings → Script properties | `TELEGRAM_BOT_TOKEN` |
+
+A place that still has the old token: Wispbyte shows in the problems message ("Telegram refuses its messages"),
+the iPhone and Meetup show as "late" there.
 
 **This repository is public.** Never write a token, key, chat id, server address or invite link into a
 file here. They belong in the secrets above, in the Google script's Script properties, or on the server.
