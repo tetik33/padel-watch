@@ -161,6 +161,15 @@ SENT_FILE = W.state_file("sunset_messages.json")    # alerts sent: removed when 
 
 def event_day(title, e, today):
     """The day of an event from its date line or title ('Ladies Night 03.12'), or None."""
+    months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+              "november", "december"]
+    m = re.search(r"\b(\d{1,2})\s+(" + "|".join(months) + r")\b", (e.get("when") or "").lower())
+    if m:                                         # "Saturday 5 December at 09:00 - …"
+        try:
+            d = dt.date(today.year, months.index(m.group(2)) + 1, int(m.group(1)))
+            return d if d >= today - dt.timedelta(days=30) else d.replace(year=d.year + 1)
+        except ValueError:
+            pass
     for text in (e.get("when", ""), title):
         m = re.search(r"\b(\d{1,2})\.(\d{1,2})\.?(\d{4})?", text or "")
         if m:

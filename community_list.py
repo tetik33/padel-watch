@@ -48,8 +48,9 @@ def from_sunset(details, today):
             continue
         if day < today:
             continue
-        m = re.search(r"\bat\s+(\d{1,2}:\d{2})", d.get("when", ""))
-        out.append({"org": "ss", "day": day, "start": m.group(1) if m else "", "end": "", "title": title,
+        m = re.search(r"\bat\s+(\d{1,2}:\d{2})(?:\s*[-–]\s*(\d{1,2}:\d{2}))?", d.get("when", ""))
+        out.append({"org": "ss", "day": day, "start": m.group(1) if m else "", "end": (m.group(2) or "") if m else "",
+                    "title": title,
                     "url": ORGS["ss"][3], "spots": spots(d.get("count"), d.get("cap")),
                     "where": d.get("where", ""), "extra": ""})
     return out
