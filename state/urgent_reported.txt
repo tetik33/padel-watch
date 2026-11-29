@@ -275,11 +275,11 @@
 5175|2026-11-30|08:30|Platz 10 / Platz 11 / Platz 12 / Platz 13 / +3 more · 08:30-10:30
 5175|2026-11-30|09:00|Platz 2 / Platz 3 / Platz 4 / Platz 5 / +3 more · 09:00-11:00
 5175|2026-11-30|09:30|Platz 10 / Platz 11 / Platz 12 / Platz 13 / +3 more · 09:30-11:30
-5175|2026-11-30|10:00|Platz 2 / Platz 3 / Platz 4 / Platz 6 / +2 more · 10:00-12:00
+5175|2026-11-30|10:00|Platz 1 / Platz 2 / Platz 3 / Platz 4 / +3 more · 10:00-12:00
 5175|2026-11-30|10:30|Platz 9 / Platz 10 / Platz 11 / Platz 12 / +4 more · 10:30-12:30
-5175|2026-11-30|11:00|Platz 2 / Platz 3 / Platz 4 / Platz 6 / +1 more · 11:00-13:00
+5175|2026-11-30|11:00|Platz 1 / Platz 2 / Platz 3 / Platz 4 / +2 more · 11:00-13:00
 5175|2026-11-30|11:30|Platz 9 / Platz 10 / Platz 11 / Platz 12 / +4 more · 11:30-13:30
-5175|2026-11-30|12:00|Platz 2 / Platz 3 / Platz 4 / Platz 5 / +2 more · 12:00-14:00
+5175|2026-11-30|12:00|Platz 1 / Platz 2 / Platz 3 / Platz 4 / +3 more · 12:00-14:00
 5175|2026-11-30|12:30|Platz 9 / Platz 10 / Platz 11 / Platz 12 / +4 more · 12:30-14:30
 5175|2026-11-30|13:00|Platz 1 / Platz 2 / Platz 3 / Platz 4 / +4 more · 13:00-15:00
 5175|2026-11-30|13:30|Platz 9 / Platz 10 / Platz 11 / Platz 12 / +4 more · 13:30-15:30
