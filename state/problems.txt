@@ -4,6 +4,11 @@
    "note": 661,
    "pending": false,
    "since": "2026-11-28T20:55:22+00:00"
+  },
+  "zii": {
+   "note": null,
+   "pending": true,
+   "since": "2026-11-29T01:00:58+00:00"
   }
  },
  "wa_down_since": "2026-11-28T20:25:22+00:00"
