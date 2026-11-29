@@ -61,6 +61,9 @@ calls.clear()
 cmds, _ = L.read_commands()
 deleted = [p["message_thread_id"] for m, p in calls if m == "deleteForumTopic"]
 check(cmds == ["padel_events", "check"] and deleted == [900], "tap in New chat: understood, its extra topic removed, own topics kept")
+check(L.TAPS == [71], "the tap inside a topic is remembered")
+calls.clear(); L.remove_taps()
+check([p["message_id"] for m, p in calls if m == "deleteMessage"] == [71] and not L.TAPS, "...and deleted after the answer")
 L.tg = fake_tg
 # a topic Telegram refuses is made again at the next run
 L.BROKEN.add(topics["urgent"]); calls.clear()
@@ -69,7 +72,7 @@ check([p["name"] for m, p in calls if m == "createForumTopic"] == ["Urgent"], "b
 # the keyboard of the new layout
 k = [[b["text"] for b in r] for r in json.loads(L.keyboard())["keyboard"]]
 check(k == [["🗓 Plan next week", "🚨 Urgent padel"], ["📱 WhatsApp summary", "🎾 Community events"],
-            ["🤝 Meetup events", "🏆 Tournaments"], ["🔕 Mute"]], "bottom buttons")
+            ["🏆 Tournaments", "🔕 Mute"]], "bottom buttons")
 check(L.COMMANDS[L.norm("🗓 Plan next week")] == "check" and L.COMMANDS[L.norm("🏆 Tournaments")] == "padel_events", "buttons understood")
 if fails:
     print("FAILED:", fails); sys.exit(1)

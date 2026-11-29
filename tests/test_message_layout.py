@@ -37,13 +37,13 @@ kind, topic, text, buttons, silent = out[-1]
 print(text)
 check(kind == "send" and topic == "urgent" and silent is True and len(out) == 1, "first run: one silent board")
 check("🔴 <b><u>TODAY · Mon 30.11</u></b>" in text and "🟠 <b><u>TOMORROW · Tue 01.12</u></b>" in text and "🟡 <b><u>Wed 02.12</u></b>\n   ⚪️ <i>nothing free</i>" in text, "grouped by day")
-check(">Erdberg</a></b> (1030)\n      • <b>19–21:30</b> · Platz 1, 3" in text and "<b>1." not in text and "🚗 <b>Other further away locations:</b>\n• <b>Alterlaa</b> (1230)\n      <a href=" in text and ">today</a> 19–21" in text, "club blocks, whole free time, postcode, further away with day links")
+check(">Erdberg</a> (1030)  <b>19–21:30</b>" in text and "Platz" not in text and "🚗 <a href=" in text and ">Alterlaa</a> (1230)  <b>19–21</b>" in text and "Other further away" not in text, "summary: free hours per club, further away inside the day")
 check(buttons == F.BOARD_BUTTONS and [b[1] for b in buttons[0]] == ["us", "up", "ux"], "board buttons")
 # new court -> board edited + one loud ping with a Book button
 out.clear()
 cur2 = dict(cur); new = w(L[1], "2026-12-01", "20:30", "Platz 2"); cur2.update(new)
 F.update_board(cur2, report, set(new), now, days3, False)
-check(out[0][0] == "edit" and out[0][1] == 1 and "• <b>20:30–22:30</b> · Platz 2  🆕" in out[0][2], "board edited, new court marked")
+check(out[0][0] == "edit" and out[0][1] == 1 and ">Erdberg</a> (1030)  <b>20:30–22:30</b>  🆕" in out[0][2], "board edited, new court marked")
 ping = [o for o in out if o[0] == "send"]
 check(len(ping) == 1 and ping[0][1] == "urgent" and ping[0][4] is False and "Erdberg (1030) · TOMORROW 20:30–22:30" in ping[0][2] and ping[0][2].startswith("🆕🎾 <b>NEW FREE COURT</b>"), "one loud ping")
 check(ping[0][3][0][0][0] == "📲 Book Erdberg" and ping[0][3][0][0][1].startswith("https://"), "ping has a Book button")
@@ -57,6 +57,12 @@ F.W.send = lambda *a, **k: None if a[1] == "urgent" and "NEW FREE" in a[0] else 
 c3 = dict(cur); c3.update(new)
 F.update_board(c3, report, set(new), now, days3, False)
 check(not any(k in c3 for k in new), "unsent ping: the court stays new for the next run")
+
+# a new urgent search: its first board marks nothing as new and sends no ping
+F.W.send = lambda text, topic=None, buttons=None, silent=False, html=True: (out.append(("send", topic, text, buttons, silent)), len(out))[1]
+F.write_json(F.BOARD_FILE, {})
+out.clear(); F.update_board(cur2, report, set(new), now, days3, False)
+check(len(out) == 1 and "🆕" not in out[0][2], "first board of a search: no 🆕, no ping")
 
 # ---- long lists fit into one message (links are dropped first)
 F.W.send = lambda text, topic=None, buttons=None, silent=False, html=True: (out.append(("send", topic, text, buttons, silent)), len(out))[1]

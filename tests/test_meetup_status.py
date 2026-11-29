@@ -19,7 +19,7 @@ assert out.count("Fri 16.05.") == 1 and out.count("Thu 12.02.") == 0 or "12.02."
 mode["body"] = "forbidden"; assert "did not answer correctly" in t.meetup_text()
 mode["body"] = "# v1\n"; assert "No upcoming padel events" in t.meetup_text()
 t.MEETUP_URL = ""; assert "not connected" in t.meetup_text()
-assert t.COMMANDS["meetup events"] == "meetup" and "Meetup" in t.keyboard()
+assert t.COMMANDS["meetup events"] == "meetup" and "Meetup" not in t.keyboard()   # Meetup is in 🎾 Community events now
 # status line (pinned status message)
 t.MEETUP_URL = os.environ["MEETUP_EVENTS_URL"]
 import datetime as dt
