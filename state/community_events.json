@@ -332,22 +332,6 @@
   }
  },
  "zii": {
-  "https://ziipadel.com/zii-padel/events/a1b967b1-bbeb-4d1a-a45f-f792cad9c579": {
-   "title": "Monday Madness",
-   "day": "2026-11-30",
-   "start": "21:00",
-   "end": "23:00",
-   "place": "Padeldome Erdberg",
-   "rating": "",
-   "kind": "",
-   "count": 8,
-   "cap": 8,
-   "unit": "players",
-   "waitlist": "1 / 4",
-   "status": "Booking open",
-   "url": "https://ziipadel.com/zii-padel/events/a1b967b1-bbeb-4d1a-a45f-f792cad9c579",
-   "open": true
-  },
   "https://ziipadel.com/zii-padel/events/f411325f-4e9d-4425-925b-c7c5af74a270": {
    "title": "Friday Fusion",
    "day": "2026-12-04",
