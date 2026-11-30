@@ -4,6 +4,11 @@
    "note": null,
    "pending": false,
    "since": "2026-11-29T21:26:19+00:00"
+  },
+  "wa_telegram": {
+   "note": 828,
+   "pending": false,
+   "since": "2026-11-30T11:15:37+00:00"
   }
  }
 }
