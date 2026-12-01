@@ -387,6 +387,23 @@
    "url": "https://ziipadel.com/zii-padel/events/b34b35ad-6f38-415f-b850-bdc1a705b2e6",
    "price": "40 €",
    "open": true
+  },
+  "https://ziipadel.com/zii-padel/events/a8642efa-f555-4368-b143-9d386ffbd0a4": {
+   "title": "Monday Madness",
+   "day": "2026-12-07",
+   "start": "21:00",
+   "end": "23:00",
+   "place": "Padeldome Erdberg",
+   "rating": "",
+   "kind": "",
+   "count": 0,
+   "cap": 12,
+   "unit": "players",
+   "waitlist": "0 / 4",
+   "status": "Booking open",
+   "url": "https://ziipadel.com/zii-padel/events/a8642efa-f555-4368-b143-9d386ffbd0a4",
+   "price": "23 €",
+   "open": true
   }
  }
 }
