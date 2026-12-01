@@ -8,7 +8,7 @@ something useful shows up. Everything is controlled with the Telegram bot's butt
 | What | How often | Program |
 |---|---|---|
 | Sun Set events (sunsetpadel.at/events): new events, a free spot in a full event | every 5 min | `sunset_events.py` |
-| PadelBlast (Vienna Padel Community) and Zii Padel: registration open, a free spot in a full event | every 10 min (inside the Sun Set run) | `community_events.py` |
+| PadelBlast (Vienna Padel Community) and Zii Padel: registration open, a free spot in a full event | every 5 min (inside the Sun Set run) | `community_events.py` |
 | Padel-Austria tournaments (Wien, Starter, open) | hourly + button | `tournaments.py` |
 | Free 2-hour courts at Padeldome and other clubs | "Plan next week" + urgent search | `free_courts.py` |
 | Meetup padel events (group calendar + e-mails) | every 5 min, in Google | `backup/meetup_google_script.gs` |
@@ -45,7 +45,10 @@ Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays
 
 ## The three pinned messages in Telegram
 
-- **status** – every watcher with "updated … ago" and what it found; urgent search at the end.
+- **status** – a table in three groups (Courts · Events · Tournaments): each check, how long ago it ran and what
+  it found; ⚠️ where something needs a look. Live alerts of Sun Set, PadelBlast and Zii are written again
+  (silently) at every check with the current number of players.
+- the **help** text after /start disappears after 10 minutes (`[bot] help_minutes`); the buttons stay.
 - **renewals** – what must be renewed when (GitHub token, Wispbyte login, WhatsApp on the spare phone),
   with links. Press ✅ after renewing; reminders come at 09:00 and disappear when you press ✅.
 - **problems** – everything that is broken right now, in plain words with what to do. A new problem also

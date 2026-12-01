@@ -128,7 +128,7 @@ urgent = "checked every 5 min"
 [community]                   # PadelBlast + Zii Padel -> Live alerts (read inside the Sun Set workflow)
 padelblast_url = "https://padelblast.co/tournaments?communityId=6a6364203f4e607b710ba5ad"
 zii_url = "https://ziipadel.com/zii-padel/events"
-every_min = 10                # the two pages are read at most this often
+every_min = 4                 # read at most this often: 4 = at every run of the Sun Set workflow (every 5 min)
 zii_closes_hours = 24         # Zii closes registration this long before the start: no "spot free" alert after that
 
 # ------------------------------------------------------------------------------------------

@@ -53,7 +53,7 @@ CADENCE = {
 CADENCE.update({k: v for k, v in W.get("bot", "cadence", {}).items() if k in CADENCE and isinstance(v, str)})
 HEALTH_KEY = {"sunset_events.yml": "sunset", "free_courts.yml": "courts", "tournaments.yml": "events"}
 MUTE_KEY = {"sunset_events.yml": "sunset", "tournaments.yml": "events"}
-MUTE_LABELS = {"sunset": "📅 Sun Set events", "community": "🏟 PadelBlast & Zii", "events": "🏆 Tournaments", "meetup": "🤝 Meetup events"}
+MUTE_LABELS = {"sunset": "🟩 Sun Set events", "community": "🟧🟪 PadelBlast & Zii", "events": "🏆 Tournaments", "meetup": "🤝 Meetup events"}
 MUTE_HOURS = [h for h in W.get("bot", "mute_hours", [2, 8, 24, 72, 168]) if isinstance(h, int) and 0 < h <= 24 * 60] or [2, 8, 24]
 QUIET_FROM, QUIET_TO = W.get("urgent", "quiet_from", 23), W.get("urgent", "quiet_to", 7)
 
@@ -474,6 +474,8 @@ HELP = (
     "The live board in the Urgent topic has Stop, Pause 2 h and +48 h.\n\n"
     "You can also type: stop · extend · community · meetup · status · help · reset"
 )
+
+HELP_MINUTES = W.get("bot", "help_minutes", 10)
 
 RESET_TEXT = ("🧹 <b>FRESH START?</b>\n"
               "All 5 topics are deleted with every message in them, then made again, empty. "
@@ -1263,66 +1265,105 @@ def cron_last_start():
 
 
 # ---- 📌 1 · status -------------------------------------------------------------------------------
-def status_text(info):
+def short_ago(t, now):
+    """now · 5 min · 2 h · yesterday · 3 days (for the status table)."""
+    if t is None:
+        return "never"
+    mins = (now - t).total_seconds() / 60
+    if mins < 1:
+        return "now"
+    if mins < 60:
+        return f"{int(mins)} min"
+    if mins < 24 * 60:
+        return f"{int(mins // 60)} h"
+    if mins < 48 * 60:
+        return "yesterday"
+    return f"{int(mins // 1440)} days"
+
+
+def status_rows(info):
+    """[(group, name, when, detail, warn)] for the status table."""
     now = info["now"]
-    lines = ["📌 <b>PADEL WATCH · status</b>", ""]
+    rows = []
+    def muted(until):
+        return f"🔕 until {stamp(until)}"
     for w in info["watchers"]:
+        group, name = {"sunset_events.yml": ("EVENTS", "🟩 Sun Set"), "free_courts.yml": ("COURTS", "Padeldome+"),
+                       "tournaments.yml": ("TOURNAMENTS", "Padel-Austria")}.get(w["workflow"], ("EVENTS", w["label"]))
         if w["muted"]:
-            when = f"🔕 muted until {stamp(w['muted'])}"
+            rows.append((group, name, "", muted(w["muted"]), False))
         elif w["error"]:
-            when = "❓ could not read"
+            rows.append((group, name, "", "⚠️ could not read", True))
         else:
-            when = ("⚠️ last run failed · " if w["failed"] else "") + ("⚠️ " if w["stale"] else "") + "updated " + time_ago(w["t"], now)
-            when = when.replace("updated not run yet", "not run yet")
-        count = f" · {w['count']}" if w["count"] else ""
-        lines.append(f"{w['label']} — {when}{count} ({w['cadence']})")
+            warn = bool(w["failed"] or w["stale"])
+            detail = ("⚠️ failed · " if w["failed"] else "⚠️ late · " if w["stale"] else "") + (w["count"] or "")
+            rows.append((group, name, short_ago(w["t"], now) if w["t"] else "not yet", detail, warn))
+    cm = info.get("community") or {}
+    for key, name, label in (("PadelBlast", "🟧 PadelBlast", "PadelBlast"), ("Zii", "🟪 Zii Padel", "Zii")):
+        if cm.get("muted"):
+            rows.append(("EVENTS", name, "", muted(cm["muted"]), False))
+        elif cm:
+            bad = label in cm.get("bad", [])
+            rows.append(("EVENTS", name, short_ago(cm.get("t"), now), ("⚠️ could not read" if bad else
+                         f"{cm['counts'].get(key, 0)} open"), bad))
     m = info["meetup"]
     if m["muted"]:
-        lines.append(f"🤝 Meetup — 🔕 muted until {stamp(m['muted'])}")
+        rows.append(("EVENTS", "🟦 Meetup", "", muted(m["muted"]), False))
     elif not m["configured"]:
-        lines.append("🤝 Meetup — not connected")
+        rows.append(("EVENTS", "🟦 Meetup", "", "not connected", False))
     elif not m["ok"]:
-        lines.append(f"🤝 Meetup — ⚠️ could not read the list ({CADENCE['meetup']})")
+        rows.append(("EVENTS", "🟦 Meetup", "", "⚠️ could not read", True))
     else:
         late = m["t"] is None or (now - m["t"]).total_seconds() > 20 * 60
-        count = f" · {m['count']} event{'' if m['count'] == 1 else 's'}" if m["count"] is not None else ""
-        lines.append(f"🤝 Meetup — {'⚠️ ' if late else ''}updated {time_ago(m['t'], now)}{count} ({CADENCE['meetup']})")
-    cm = info.get("community") or {}
-    if cm.get("muted"):
-        lines.append(f"🏟 PadelBlast & Zii — 🔕 muted until {stamp(cm['muted'])}")
-    elif cm:
-        open_ = " · ".join(f"{n} {c} open" for n, c in cm["counts"].items())
-        bad = f"⚠️ could not read {', '.join(cm['bad'])} · " if cm["bad"] else ""
-        lines.append(f"🏟 PadelBlast & Zii — {bad}updated {time_ago(cm['t'], now)} · {open_} (every 10 min)")
+        n = m["count"]
+        rows.append(("EVENTS", "🟦 Meetup", short_ago(m["t"], now),
+                     ("⚠️ late · " if late else "") + (f"{n} event{'' if n == 1 else 's'}" if n is not None else ""), late))
     wa = info["wa"]
-    req = f"{wa['n']} open request{'' if wa['n'] == 1 else 's'}"
+    req = f"{wa['n']} request{'' if wa['n'] == 1 else 's'}"
+    st = wa.get("state")
     if not wa["configured"]:
-        lines.append("📱 WhatsApp — not connected")
-    elif wa["state"] == "logged_out":
-        lines.append("📱 WhatsApp — ⚠️ logged out · scan QR code")
-    elif wa["state"] == "unreachable":
-        lines.append("📱 WhatsApp — ⚠️ server not reachable")
-    elif wa["state"] == "wrong_cert":
-        lines.append("📱 WhatsApp — ⚠️ server certificate does not match")
-    elif wa["state"] == "reconnecting":
-        lines.append(f"📱 WhatsApp — ⚠️ reconnecting · {req}")
+        rows.append(("EVENTS", "🟫 WhatsApp", "", "not connected", False))
+    elif st in ("logged_out", "unreachable", "wrong_cert"):
+        rows.append(("EVENTS", "🟫 WhatsApp", "", {"logged_out": "⚠️ logged out", "unreachable": "⚠️ server down",
+                                                    "wrong_cert": "⚠️ certificate"}[st], True))
+    elif st == "reconnecting":
+        rows.append(("EVENTS", "🟫 WhatsApp", "", f"⚠️ reconnecting · {req}", True))
     else:
-        lines.append(f"📱 WhatsApp — live tracking · {req}"
-                     + (f" · 🌙 {wa['queued']} waiting for the morning" if wa["queued"] else ""))
-    if wa["configured"] and wa["state"] not in ("unreachable", "wrong_cert"):
+        rows.append(("EVENTS", "🟫 WhatsApp", "live", req + (f" · {wa['queued']} for morning" if wa["queued"] else ""), False))
+    if wa["configured"] and st not in ("unreachable", "wrong_cert"):
         t = wa.get("iphone")
         if t is None:
-            lines.append("📲 Padelzone (iPhone) — not reported yet (on the iPhone once: setup server)")
+            rows.append(("COURTS", "Padelzone", "", "not reported yet", False))
         else:
-            late = info["flag"] and (now - t).total_seconds() > IPHONE_LATE_MIN * 60
-            lines.append(f"📲 Padelzone (iPhone) — {'⚠️ ' if late else ''}last check {time_ago(t, now)}"
-                         + (" (every 30 min while urgent is on)" if info["flag"] else " (on request)"))
+            late = bool(info["flag"] and (now - t).total_seconds() > IPHONE_LATE_MIN * 60)
+            rows.append(("COURTS", "Padelzone", short_ago(t, now),
+                         ("⚠️ late · " if late else "") + ("iPhone · urgent" if info["flag"] else "iPhone"), late))
     flag = info["flag"]
-    if not flag:
-        lines.append("🚨 Urgent search — off")
-    else:
+    rows.append(("COURTS", "Urgent", "ON" if flag else "off", "", False))
+    return rows
+
+
+def status_text(info):
+    """📌 status as a table in monospace: COURTS · EVENTS · TOURNAMENTS (style C)."""
+    now = info["now"]
+    rows = status_rows(info)
+    warn = sum(1 for r in rows if r[4])
+    out = ["📌 <b>PADEL WATCH · STATUS</b>",
+           f"<i>{'⚠️ ' + str(warn) + ' need' + ('s' if warn == 1 else '') + ' a look (see problems)' if warn else '✅ all running'}"
+           f" · updated {vienna(now):%H:%M}</i>"]
+    table = []
+    for group, icon in (("COURTS", "🎾"), ("EVENTS", "🎉"), ("TOURNAMENTS", "🏆")):
+        part = [r for r in rows if r[0] == group]
+        if not part:
+            continue
+        table.append(("" if not table else "\n") + f"{icon} {group}")
+        for _, name, when, detail, _ in part:
+            wide = 13 if name[:1].isascii() else 12          # a colour square is two columns wide
+            table.append(f"{name:<{wide}} {when:<10} {detail}".rstrip())
+    out.append("<pre>" + html.escape("\n".join(table)) + "</pre>")
+    flag = info["flag"]
+    if flag:
         ends = vienna(flag["since"] + dt.timedelta(hours=URGENT_MAX_HOURS))
-        lines.append(f"🚨 Urgent search — ON until {ends:%a %d.%m. %H:%M}")
         if flag["pause"] and flag["pause"] > now:
             nxt = f"paused until {stamp(flag['pause'])}"
         elif is_quiet(now):
@@ -1332,8 +1373,9 @@ def status_text(info):
             wait = URGENT_BACKOFF_SEC if info.get("urgent_failed") else URGENT_EVERY_SEC
             left = None if t is None else int(((t - now).total_seconds() + wait) // 60)
             nxt = "next check any moment" if left is None or left <= 0 else f"next check in ~{left} min"
-        lines.append(f"      {html.escape(opts_text(flag['opts']))} · {nxt}")
-    return "\n".join(lines)
+        out.append(f"🚨 <b>Urgent ON</b> until {ends:%a %d.%m. %H:%M}\n      {html.escape(opts_text(flag['opts']))} · {nxt}")
+    out.append("<i>checks: events every 5 min · tournaments hourly · courts on request (every 5 min while urgent)</i>")
+    return "\n".join(out)
 
 
 # ---- 📌 2 · renewals ------------------------------------------------------------------------------
@@ -1865,6 +1907,8 @@ def process(cmds, other):
     remove_taps()
     while EPHEMERAL:
         W.delete(EPHEMERAL.pop())
+    if W.expire_last({"help": HELP_MINUTES}):          # the help text goes 10 minutes after it came (the buttons stay)
+        LAST_DIRTY.append(1)
     if LAST_DIRTY:
         LAST_DIRTY.clear()
         try:

@@ -26,7 +26,7 @@ SOURCES = {
             "url": W.get("community", "zii_url", "https://ziipadel.com/zii-padel/events"),
             "button": "Register on Zii Padel"},
 }
-EVERY_MIN = W.get("community", "every_min", 10)
+EVERY_MIN = W.get("community", "every_min", 4)
 ZII_CLOSE_HOURS = W.get("community", "zii_closes_hours", 24)   # Zii: registration closes this long before the start
 STATE_FILE = W.state_file("community_events.json")             # {source: {key: event}} from the last read
 SENT_FILE = W.state_file("community_messages.json")            # alerts sent: removed when their day is over
@@ -248,7 +248,8 @@ def short_day(ev):
     return f"{W.WEEKDAY_SHORT[d.weekday()]} {d:%d.%m}"
 
 
-def alert_text(source, kind, ev, before=None):
+def alert_text(source, kind, ev, before=None, updated=None):
+    """Same look as the Sun Set alerts; written again (silently) at every check when the numbers change."""
     src = SOURCES[source]
     e = html.escape
     if kind == "open":
@@ -257,36 +258,41 @@ def alert_text(source, kind, ev, before=None):
         head = f"{src['label']} · SPOT FREE"
     time = ev["start"] + (f"–{ev['end']}" if ev.get("end") else "")
     square = {"padelblast": "🟧", "zii": "🟪"}[source]
-    lines = [f"{square} <b>{head}</b>", f"<b>{e(ev['title'])}</b> · {short_day(ev)} · {time}"]
-    unit = ev.get("unit", "players")
-    if ev.get("count") is not None:
-        if kind == "spot":
-            free = ev["cap"] - ev["count"]
-            word = ("team" if unit == "teams" else "spot") + ("s" if free > 1 else "")
-            count = f"{free} {word} free · it was full (now {ev['count']} / {ev['cap']}{' teams' if unit == 'teams' else ''})"
-        elif source == "zii":
-            count = f"{ev['count']} / {ev['cap']} " + ("teams" if unit == "teams" else "confirmed")
-            if ev.get("waitlist"):
-                count += f" · waitlist {ev['waitlist']}"
-        else:
-            count = f"{ev['count']} / {ev['cap']} {unit}"
-        if full(ev) and kind == "open":
-            count += " · full"
-        second = [count]
-    else:
-        second = []
-    if ev.get("kind"):
-        second.append(e(ev["kind"]))
-    if second:
-        lines.append(" · ".join(second))
-    third = []
-    if ev.get("rating"):
-        third.append(f"Rating {ev['rating']}")
+    lines = [f"{square} <b>{head}</b>", f"<b>{e(ev['title'])}</b>", f"📅 {short_day(ev)}" + (f" · <b>{time}</b>" if time else "")]
     if ev.get("place"):
-        third.append(e(ev["place"]) if ev["place"].startswith("location:") else f"at {e(ev['place'])}")
-    if third:
-        lines.append(" · ".join(third))
+        lines.append("📍 " + e(ev["place"].replace("location:", "").strip() or ev["place"]))
+    if ev.get("count") is not None and ev.get("cap"):
+        teams = ev.get("unit") == "teams"
+        word = "teams" if teams else ("confirmed" if source == "zii" else "taken")
+        free = ev["cap"] - ev["count"]
+        people = f"👥 <b>{ev['count']} of {ev['cap']} {word}</b> · " + ("🔴 full" if free <= 0 else f"🟢 {free} free")
+        if ev.get("waitlist"):
+            people += f" · waitlist {e(str(ev['waitlist']))}"
+        lines.append(people)
+    extra = " · ".join(x for x in (e(ev["kind"]) if ev.get("kind") else "", f"rating {e(ev['rating'])}" if ev.get("rating") else "") if x)
+    if extra:
+        lines.append(f"🎯 {extra}")
+    if kind == "spot":
+        lines.append("<i>it was full</i>")
+    if updated:
+        lines.append(f"<i>🔄 updated {updated:%H:%M}</i>")
     return "\n".join(lines)
+
+
+def update_counts(sent, state, now):
+    """Alerts still shown: written again (silently) when the number of players changed since."""
+    keep = []
+    for m in sent:
+        ev = ((state or {}).get(m.get("source")) or {}).get(m.get("key")) if m.get("key") else None
+        shown = [m.get("count"), m.get("waitlist")]
+        if ev and ev.get("count") is not None and [ev.get("count"), ev.get("waitlist")] != shown:
+            ok = W.edit(m["mid"], alert_text(m["source"], m.get("kind", "open"), ev, updated=now),
+                        buttons=[[(SOURCES[m["source"]]["button"], ev.get("url") or SOURCES[m["source"]]["url"])]])
+            if not ok:
+                continue                               # the message is gone (deleted in Telegram)
+            m["count"], m["waitlist"] = ev.get("count"), ev.get("waitlist")
+        keep.append(m)
+    return keep
 
 
 # ---- reading the pages ----------------------------------------------------------------------------
@@ -454,13 +460,15 @@ def main(now=None, pages=None):
                 continue
             if mid is not True:
                 sent.append({"mid": mid, "day": ev["day"], "label": f"{SOURCES[source]['name']} · {ev['title']}",
-                             "source": source, "key": key,
+                             "source": source, "key": key, "kind": kind, "count": ev.get("count"),
+                             "waitlist": ev.get("waitlist"),
                              "was_full": bool(ev.get("count") is not None and ev.get("cap") and ev["count"] >= ev["cap"]),
                              "sent": W.now_utc().isoformat(timespec="seconds")})
         # an event that is no longer listed is remembered until its day: if it comes back, no second alert
         state[source] = {**{k: v for k, v in old.items() if v.get("day", "") >= now.date().isoformat()}, **events}
         failed = failed or not ok
     sent = tidy_sent(sent, now.date(), state, now)          # full / cancelled / started since the alert
+    sent = update_counts(sent, state, now)                  # the alerts still shown get the newest numbers
     save(STATE_FILE, state)
     save(SENT_FILE, sent)
     return 3 if failed else 0

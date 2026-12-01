@@ -315,6 +315,30 @@ def keep_last(kind, mids, file=None):
     return True
 
 
+def expire_last(minutes):
+    """{kind: minutes}: answers of that kind older than that are deleted (e.g. the help text after 10 minutes).
+    Returns True when the file changed (save it)."""
+    try:
+        data = json.loads(LAST_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    changed = False
+    for kind, mins in minutes.items():
+        old = data.get(kind) or {}
+        try:
+            age = (now_utc() - dt.datetime.fromisoformat(old.get("sent", ""))).total_seconds() / 60
+        except ValueError:
+            continue
+        if age >= mins:
+            for m in old.get("mids", []):
+                retire(m, old.get("sent"), "<i>· old message ·</i>")
+            data.pop(kind)
+            changed = True
+    if changed:
+        LAST_FILE.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return changed
+
+
 def telegram_send(text):
     """Sends a plain warning or reminder into the Status topic. Returns its message id, or None."""
     res = _tg("sendMessage", text=text, disable_web_page_preview="true", message_thread_id=topic("status"))

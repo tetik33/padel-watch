@@ -181,26 +181,63 @@ def event_day(title, e, today):
     return None
 
 
+WHEN_RE = re.compile(r"^\w+\s+(\d{1,2})\s+(\w+)\s+at\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$")
+
+
+def when_line(t, e):
+    """'📅 Sat 12.12 · <b>17:15–21:00</b>' (events over several days: as the page writes it)."""
+    when = (e.get("when") or "").strip()
+    m = WHEN_RE.match(when)
+    day = event_day(t, e, dt.datetime.now(TZ).date())
+    if m and day:
+        return f"📅 {day:%a %d.%m} · <b>{m.group(3)}–{m.group(4)}</b>"
+    return f"📅 {html.escape(when)}" if when else ""
+
+
+def alert_text(kind, t, e, note="", updated=None):
+    """The alert; at every check it is written again with the current number of players (silent edit)."""
+    c, cap = e.get("count"), e.get("cap")
+    if c is not None and cap:
+        people = f"👥 <b>{c} of {cap} taken</b> · " + ("🔴 full" if c >= cap else f"🟢 {cap - c} free")
+    else:
+        people = ""
+    body = ["🟩 <b>SUN SET · " + ("SPOT FREE" if kind == "spot" else "NEW EVENT") + "</b>",
+            f"<b>{html.escape(t)}</b>", when_line(t, e),
+            f"📍 {html.escape(e['where'])}" if e.get("where") else "", people, note,
+            f"<i>🔄 updated {updated:%H:%M}</i>" if updated else ""]
+    return "\n".join(x for x in body if x)
+
+
 def alert_items(events, old):
-    """One short message per event that is new or got a free spot: [(label, html text, day)]."""
+    """One short message per event that is new or got a free spot: [(label, html text, day, kind)]."""
     out, today = [], dt.datetime.now(TZ).date()
     for t, e in events.items():
-        when = html.escape(e.get("when") or "")
-        where = f"at {html.escape(e['where'])}" if e.get("where") else ""
         c, cap = e["count"], e["cap"]
         if t not in old:
-            spots = f"{cap} spots · {c} taken" if c is not None else ""
-            body = ["🟩 <b>SUN SET · NEW EVENT</b>", f"<b>{html.escape(t)}</b>", when, spots, where]
+            kind, note = "new", ""
         elif spot_change(old[t], c, cap):
             oc, ocap = old[t]
-            free = cap - c
-            why = f"{ocap} → {cap} places" if cap > ocap else f"now {c} / {cap}"
-            body = ["🟩 <b>SUN SET · SPOT FREE</b>", f"<b>{html.escape(t)}</b>", when,
-                    f"{free} spot{'s' if free > 1 else ''} free · it was full ({why})", where]
+            kind, note = "spot", f"<i>it was full ({ocap} → {cap} places)</i>" if cap > ocap else "<i>it was full</i>"
         else:
             continue
-        out.append((t, "\n".join(x for x in body if x), event_day(t, e, today)))
+        out.append((t, alert_text(kind, t, e, note), event_day(t, e, today), kind))
     return out
+
+
+def update_counts(sent, events, now=None):
+    """Alerts still shown: written again (silently) when the number of players changed since."""
+    now = now or dt.datetime.now(TZ)
+    keep = []
+    for m in sent:
+        e = events.get(m.get("label"))
+        if e and e.get("count") is not None and e.get("count") != m.get("count"):
+            ok = W.edit(m["mid"], alert_text(m.get("kind", "new"), m["label"], e, updated=now),
+                        buttons=[[("Book on sunsetpadel.at", URL)]])
+            if not ok:
+                continue                               # the message is gone (deleted in Telegram)
+            m["count"] = e["count"]
+        keep.append(m)
+    return keep
 
 
 def event_over(e, day, now, was_full=False):
@@ -348,14 +385,14 @@ def main():
         set_output("changed", "false")
         return
 
-    sent = tidy_sent(dt.datetime.now(TZ).date(), events)
+    sent = update_counts(tidy_sent(dt.datetime.now(TZ).date(), events), events)
     result = build_changes(events, old)
     if result:
         title, message = result
         print(title)
         print(message)
         # The new list is saved only AFTER Telegram took the alerts: if sending fails, the next run tries again.
-        for label, text, day in alert_items(events, old):
+        for label, text, day, kind in alert_items(events, old):
             mid = send_alert(label, text)
             if not mid:
                 save_sent(sent)
@@ -365,6 +402,7 @@ def main():
             if mid is not True:
                 e = events.get(label) or {}
                 sent.append({"mid": mid, "day": day.isoformat() if day else "", "label": label,
+                             "kind": kind, "count": e.get("count"),
                              "was_full": bool(e.get("count") is not None and e.get("cap") and e["count"] >= e["cap"]),
                              "sent": W.now_utc().isoformat(timespec="seconds")})
         set_output("changed", "true")
