@@ -4,11 +4,6 @@
    "note": 837,
    "pending": false,
    "since": "2026-12-01T08:30:53+00:00"
-  },
-  "versions": {
-   "note": null,
-   "pending": false,
-   "since": "2026-11-29T21:26:19+00:00"
   }
  }
 }
