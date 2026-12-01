@@ -476,25 +476,15 @@ HELP = (
 )
 
 HELP_MINUTES = W.get("bot", "help_minutes", 10)
-HELP_SHORT = "🎾 padelcheck · the buttons are below · type help for the full list"
+KEYS_TEXT = "🎾 Buttons below ⬇️ · type help for the full list"
 
 
-def shrink_help(now=None):
-    """10 minutes after the help text: it becomes one short line. It is NOT deleted, because the bottom buttons
-    belong to this message: deleting it would take the buttons away. Returns True when the file changed."""
-    try:
-        data = json.loads(W.LAST_FILE.read_text(encoding="utf-8"))
-        entry = data.get("help") or {}
-        age = ((now or W.now_utc()) - dt.datetime.fromisoformat(entry["sent"])).total_seconds() / 60
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-    if entry.get("short") or age < HELP_MINUTES:
-        return False
-    for mid in entry.get("mids", []):
-        W.edit(mid, HELP_SHORT, html=False)
-    entry["short"] = True
-    W.LAST_FILE.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    return True
+def show_keys():
+    """The bottom buttons come with this one short line. It stays (Telegram neither lets a bot edit a message that
+    has these buttons, nor keeps the buttons when it is deleted); /start replaces it with a new one."""
+    say(KEYS_TEXT, markup=keyboard(), topic="status", slot="keys")
+
+
 
 RESET_TEXT = ("🧹 <b>FRESH START?</b>\n"
               "All 5 topics are deleted with every message in them, then made again, empty. "
@@ -516,8 +506,8 @@ def fresh_start():
     LAST_DIRTY.clear()
     ensure_topics()                                       # new topics, saved to GitHub
     commit_files("Fresh start", add=[PINNED_FILE, str(W.LAST_FILE)])
-    say("🧹 Fresh start done. Everything new appears in these topics from now on.\n\n" + HELP, markup=keyboard(),
-        topic="status", slot="help")
+    show_keys()
+    say("🧹 Fresh start done. Everything new appears in these topics from now on.\n\n" + HELP, topic="status", slot="help")
     update_status(force=True, create=True)
 
 def tg(method, **params):
@@ -1909,7 +1899,8 @@ def process(cmds, other):
             elif cmd == "reset_yes":
                 fresh_start()
             elif cmd == "menu":
-                say(HELP, markup=keyboard(), topic="status", slot="help")
+                show_keys()
+                say(HELP, topic="status", slot="help")
                 update_status(force=True, create=True)     # /start also brings back the three pinned messages
             elif cmd == "stop":
                 if urgent_since():
@@ -1928,7 +1919,7 @@ def process(cmds, other):
                 pass
     awaiting = bool(_json_read(RENEWALS_FILE).get("await_date"))
     if other and not cmds and not wiz_ops and not awaiting:
-        say(HELP, markup=keyboard(), topic="status", slot="help")
+        say(HELP, topic="status", slot="help")
     if wiz_ops:
         try:
             if wiz_run(wiz_ops):
@@ -1970,8 +1961,8 @@ def process(cmds, other):
     remove_taps()
     while EPHEMERAL:
         W.delete(EPHEMERAL.pop())
-    if shrink_help():                                  # the help text shrinks to one line after 10 minutes
-        LAST_DIRTY.append(1)
+    if W.expire_last({"help": HELP_MINUTES}):          # the help text goes after 10 minutes (the buttons stay:
+        LAST_DIRTY.append(1)                           # they belong to the one-line message of show_keys)
     if LAST_DIRTY:
         LAST_DIRTY.clear()
         try:
