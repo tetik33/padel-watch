@@ -101,6 +101,8 @@ COMMANDS = {
     "/stop": "stop",
     "/start": "menu",
     "reset": "reset",
+    "fill": "fill",
+    "/fill": "fill",
     "/reset": "reset",
     "fresh start": "reset",
     "/menu": "menu",
@@ -472,10 +474,23 @@ HELP = (
     "Mute: silence Sun Set, PadelBlast & Zii, tournaments, Meetup or the urgent search for 2 hours up to 7 days.\n"
     "Urgent padel: pick Next 3 days, 7 days evenings, 14 days or Custom (days, weekdays, times).\n"
     "The live board in the Urgent topic has Stop, Pause 2 h and +48 h.\n\n"
-    "You can also type: stop · extend · community · meetup · status · help · reset"
+    "You can also type: stop · extend · community · meetup · status · help · fill (everything once) · reset"
 )
 
 HELP_MINUTES = W.get("bot", "help_minutes", 10)
+def unique_live(items):
+    """Each item once, in order, including items appended while looping."""
+    seen, i = set(), 0
+    while i < len(items):
+        item = items[i]
+        i += 1
+        if item not in seen:
+            seen.add(item)
+            yield item
+
+
+# "fill" (and every fresh start): the Plan, the tournaments list, all community events and the WhatsApp summary once
+FILL = ["check", "padel_events", "fill_community", "whatsapp_summary"]
 KEYS_TEXT = "🎾 Buttons below ⬇️ · type help for the full list"
 
 
@@ -489,7 +504,8 @@ def show_keys():
 RESET_TEXT = ("🧹 <b>FRESH START?</b>\n"
               "All 5 topics are deleted with every message in them, then made again, empty. "
               "The pinned messages come back, the checks go on as before. Your settings stay, and events "
-              "you already know are not sent again.\n"
+              "you already know are not sent again. Then the Plan, the tournaments, all community events and the "
+              "WhatsApp summary are shown once, so every topic starts with the newest state.\n"
               "<i>This cannot be undone.</i>")
 
 
@@ -1973,7 +1989,7 @@ def process(cmds, other):
     wiz_ops = list(WIZ)
     WIZ.clear()
 
-    for cmd in dict.fromkeys(cmds):
+    for cmd in unique_live(cmds):              # (commands added while running, e.g. by "fill", are done too)
         try:
             if cmd == "check":
                 dispatch("report", note=start_progress("check"))
@@ -2041,6 +2057,11 @@ def process(cmds, other):
                 keep("reset", W.send(RESET_TEXT, "status", buttons=[[("🧹 Yes, start fresh", "rs:yes"), ("✖️ Cancel", "rs:no")]]))
             elif cmd == "reset_yes":
                 fresh_start()
+                cmds.extend(FILL)                       # the clean topics get a first version of everything
+            elif cmd == "fill":
+                cmds.extend(FILL)
+            elif cmd == "fill_community":
+                community_show(None, "all")
             elif cmd == "menu":
                 show_keys()
                 say(HELP, topic="status", slot="help")

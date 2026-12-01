@@ -41,6 +41,8 @@ Old messages tidy up by themselves (Telegram lets a bot delete only for 48 hours
 **🧹 Fresh start:** type `reset` in the chat and confirm. All five topics are deleted with everything in them
 (whole topics have no 48-hour limit), made again empty, and the pinned messages come back. The Wispbyte server and
 the iPhone find the new topics by themselves. "Clear history" in Telegram does not do this: it only clears your side.
+After the fresh start the Plan, the tournaments list, all community events and the WhatsApp summary are shown once
+(type `fill` to do that at any time). The iPhone's Padelzone plan: run its shortcut once.
 Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays in the one chat, as before.
 
 ## The three pinned messages in Telegram
