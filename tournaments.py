@@ -321,11 +321,11 @@ def entry(c):
 MAX_MESSAGE = 3600      # Telegram allows 4096 characters; long lists are sent in several messages
 
 
-def list_messages(good, total, now):
+def list_messages(good, total, now, head=None):
     """🏆 TOURNAMENTS · OPEN FOR YOU: one 📅 header per day, then the tournaments. -> [message texts]"""
-    head = [f"🏆 <b>TOURNAMENTS · OPEN FOR YOU</b>",
-            f"<i>{len(good)} of {total} {e(', '.join(sorted(STATES)))} tournaments match your rules · "
-            f"checked {now:%H:%M}</i>"]
+    head = head or [f"🏆 <b>TOURNAMENTS · OPEN FOR YOU</b>",
+                    f"<i>{len(good)} of {total} {e(', '.join(sorted(STATES)))} tournaments match your rules · "
+                    f"checked {now:%H:%M}</i>"]
     blocks, last = [], None
     for c in sorted(good, key=lambda x: (x["date"], x["time"])):
         part = ""
@@ -361,7 +361,16 @@ def build(cards, old, forced, now):
                 alerts.append((k, alert_text(c, "new"), c["url"]))
             elif not old[k]:
                 alerts.append((k, alert_text(c, "spot"), c["url"]))
+    if len(alerts) > MAX_SINGLE:            # many at once (e.g. a new season): one combined message instead
+        keys = {k for k, _, _ in alerts}
+        n = len(keys)
+        head = [f"🏆 <b>PADEL-AUSTRIA · {n} NEW OR FREE TOURNAMENTS</b>", f"<i>checked {now:%H:%M}</i>"]
+        texts = list_messages([c for c in good if key_of(c) in keys], len(cards), now, head)
+        alerts = [(sorted(keys), t, URL) for t in texts]
     return {"alerts": alerts, "list": list_messages(good, len(cards), now) if (first or forced) else None}
+
+
+MAX_SINGLE = 3      # up to this many new tournaments: one alert each; more: one combined message
 
 
 def run(page=None, all_cards=None, now=None):
@@ -387,8 +396,10 @@ def run(page=None, all_cards=None, now=None):
         if not mid:
             print("Telegram did not take the alert: the old state is kept, the next run sends it again.")
             sys.exit(3)
-        sent.append({"mids": [mid], "keys": [key], "sent": W.now_utc().isoformat(timespec="seconds"),
-                     "label": next((c["title"] for c in cards if key_of(c) == key), "tournament")})
+        keys = key if isinstance(key, list) else [key]
+        sent.append({"mids": [mid], "keys": keys, "sent": W.now_utc().isoformat(timespec="seconds"),
+                     "label": next((c["title"] for c in cards if key_of(c) == keys[0]), "tournament")
+                     + (f" (+{len(keys) - 1})" if len(keys) > 1 else "")})
         time.sleep(1)
     if msg["list"]:
         mids = []
