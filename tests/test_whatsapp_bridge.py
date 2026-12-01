@@ -37,9 +37,9 @@ assert "Other&lt;1&gt;" in txt and "Zz9" in txt and "<1>" not in txt
 real_get = T.wa_get
 T.wa_get = lambda path, timeout=10: {"status": "online", "activeGames": 2, "whatsapp": STATE["v"], "queued": 3}
 T.run_times = lambda wf: (None, False)
-for state, want in (("connected", "📱 WhatsApp — live tracking · 2 open requests · 🌙 3 waiting for the morning"),
-                    ("reconnecting", "📱 WhatsApp — ⚠️ reconnecting · 2 open requests"),
-                    ("logged_out", "📱 WhatsApp — ⚠️ logged out · scan QR code")):
+for state, want in (("connected", "🟫 WhatsApp   live       2 requests · 3 for morning"),
+                    ("reconnecting", "⚠️ reconnecting · 2 requests"),
+                    ("logged_out", "⚠️ logged out")):
     STATE["v"] = state
     status = T.status_text(T.gather(dt.datetime.now(dt.timezone.utc)))
     assert want in status, (state, status)
@@ -89,7 +89,7 @@ if node:
     T.WISPBYTE_FINGERPRINT = "0" * 64
     T.run_times = lambda wf: (None, False)
     info = T.gather(dt.datetime.now(dt.timezone.utc))
-    assert info["wa"]["state"] == "wrong_cert" and "certificate does not match" in T.status_text(info)
+    assert info["wa"]["state"] == "wrong_cert" and "⚠️ certificate" in T.status_text(info)
     assert "wa_cert" in T.find_problems(info, {})
     tls.shutdown()
     print("HTTPS checks OK")

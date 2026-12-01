@@ -56,6 +56,8 @@ out = []
 C.send_alert = lambda source, text, url: (out.append((source, text, url)), 100 + len(out))[1]
 ALL_GONE = []
 C.W.retire = lambda mid, sent, text: (out.append(("retire", mid, text)), ALL_GONE.append(text))
+EDITS = []
+C.W.edit = lambda mid, text, buttons=None, html=True: (EDITS.append((mid, text)), True)[1]
 now = dt.datetime(2026, 11, 28, 20, 0, tzinfo=C.TZ)
 pages = {"padelblast": (PB[:1], "x"), "zii": (ZII[1:2], "x")}
 C.main(now, pages)
@@ -67,13 +69,13 @@ texts = [t for s, t, u in out]
 print("\n\n".join(texts))
 check(len(out) == 3, "new: Mixed Couple + Monday Madness + Christmas Cup (Fun Game is completed)")
 mc = next(t for t in texts if "Mixed Couple" in t)
-check(mc.startswith("🟧 <b>PADELBLAST · REGISTRATION OPEN</b>\n<b>VPC Mixed Couple #10</b> · Thu 03.12 · 20:30–22:30\n"
-                    "1 / 8 teams · Americano · doubles\nRating 500–3500 · at Padel Süssenbrunn"), "PadelBlast alert layout")
+check(mc.startswith("🟧 <b>PADELBLAST · REGISTRATION OPEN</b>\n<b>VPC Mixed Couple #10</b>\n📅 Thu 03.12 · <b>20:30–22:30</b>\n"
+                    "📍 Padel Süssenbrunn\n👥 <b>1 of 8 teams</b> · 🟢 7 free\n🎯 Americano · doubles · rating 500–3500"), "PadelBlast alert layout")
 mz = next(t for t in texts if "Monday" in t)
-check("<b>ZII PADEL · NEW EVENT</b>" in mz and "8 / 12 confirmed · waitlist 0 / 4" in mz and "at Padeldome Erdberg" in mz,
+check("<b>ZII PADEL · NEW EVENT</b>" in mz and "👥 <b>8 of 12 confirmed</b> · 🟢 4 free · waitlist 0 / 4" in mz and "📍 Padeldome Erdberg" in mz,
       "Zii alert layout")
 check(next(u for s, t, u in out if "Mixed" in t) == "https://padelblast.co/tournaments/m10", "button opens the tournament")
-check("10 / 10 teams · full" in next(t for t in texts if "Christmas" in t), "full event marked")
+check("<b>10 of 10 teams</b> · 🔴 full" in next(t for t in texts if "Christmas" in t), "full event marked")
 # a spot frees up in the Christmas Cup (more than 24 h before) and in Golden League
 out.clear(); now += dt.timedelta(minutes=10)
 pb2 = [dict(PB[0], text=PB[0]["text"].replace("3/8", "8/8")), PB[1], PB[2]]
@@ -84,9 +86,10 @@ z3 = [ZII[0], ZII[1], dict(ZII[2], text=ZII[2]["text"].replace("10 / 10", "9 / 1
 C.main(now, {"padelblast": (pb3, "x"), "zii": (z3, "x")})
 texts = [t for s, t, u in out]
 print("\n\n".join(texts))
-check(len(out) == 2 and any("PADELBLAST · SPOT FREE" in t and "1 spot free · it was full (now 7 / 8)" in t for t in texts)
-      and any("ZII PADEL · SPOT FREE" in t and "1 team free · it was full (now 9 / 10 teams)" in t for t in texts),
+check(len(out) == 2 and any("PADELBLAST · SPOT FREE" in t and "7 of 8 taken</b> · 🟢 1 free" in t and "it was full" in t for t in texts)
+      and any("ZII PADEL · SPOT FREE" in t and "9 of 10 teams</b> · 🟢 1 free" in t for t in texts),
       "spot free alerts")
+check(any("🔄 updated" in t for m, t in EDITS), "alerts still shown get the newest numbers (silent edit)")
 # nothing changed: nothing sent
 out.clear(); now += dt.timedelta(minutes=10)
 C.main(now, {"padelblast": (pb3, "x"), "zii": (z3, "x")})
@@ -128,8 +131,8 @@ C.main(dt.datetime(2026, 12, 1, 9, 10, tzinfo=C.TZ), {"padelblast": (pb3 + new, 
 check(any("#11" in t for s, t, u in out), "unsent alert is tried again")
 # read only every N minutes
 C.LAST_FILE.write_text(dt.datetime(2026, 12, 1, 9, 10, tzinfo=C.TZ).isoformat())
-check(not C.due(dt.datetime(2026, 12, 1, 9, 14, tzinfo=C.TZ)) and C.due(dt.datetime(2026, 12, 1, 9, 20, tzinfo=C.TZ)),
-      "pages read every 10 minutes")
+check(not C.due(dt.datetime(2026, 12, 1, 9, 12, tzinfo=C.TZ)) and C.due(dt.datetime(2026, 12, 1, 9, 15, tzinfo=C.TZ)),
+      "pages read at every run of the Sun Set workflow (every 5 minutes)")
 
 # ---- the card finder in a real browser (fake page, no internet)
 try:

@@ -95,6 +95,15 @@ check(not sent and set(pstate["open"]) == {"tests_failed", "versions"}, "no noti
 info["tests"] = {"ok": True, "url": ""}
 check("tests_failed" not in L.find_problems(info, {}), "the next good run: gone by itself")
 
+# ---- the help text goes after 10 minutes (other answers stay)
+W.LAST_FILE.write_text(json.dumps({"help": {"mids": [70], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()},
+                                   "whatsapp": {"mids": [71], "sent": (W.now_utc() - dt.timedelta(hours=5)).isoformat()}}))
+gone = []
+W.retire = lambda mid, sent, text: gone.append(mid) or True
+check(W.expire_last({"help": 10}) and gone == [70] and list(json.load(open(W.LAST_FILE))) == ["whatsapp"], "help removed after 10 min")
+W.LAST_FILE.write_text(json.dumps({"help": {"mids": [72], "sent": (W.now_utc() - dt.timedelta(minutes=3)).isoformat()}}))
+check(not W.expire_last({"help": 10}), "help younger than 10 min stays")
+
 if fails:
     print("FAILED:", fails); sys.exit(1)
 print("test_tidy_and_reset OK")

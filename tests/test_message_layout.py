@@ -98,8 +98,18 @@ import sunset_events as CK
 ev = lambda c, cap, when="Wednesday, 03.12.2026 at 19:00", where="Sun Set Padel": {"when": when, "where": where, "count": c, "cap": cap, "price": ""}
 items = CK.alert_items({"Ladies Night 03.12": ev(19, 20), "Mixer 20.12": ev(0, 32, "Saturday, 20.12.2026 at 18:00")},
                        {"Ladies Night 03.12": (20, 20)})
-check(len(items) == 2 and items[0][1].startswith("🟩 <b>SUN SET · SPOT FREE</b>") and "1 spot free · it was full (now 19 / 20)" in items[0][1], "spot free message")
-check("<b>SUN SET · NEW EVENT</b>" in items[1][1] and "32 spots · 0 taken" in items[1][1] and "at Sun Set Padel" in items[1][1], "new event message")
+check(len(items) == 2 and items[0][1].startswith("🟩 <b>SUN SET · SPOT FREE</b>") and "👥 <b>19 of 20 taken</b> · 🟢 1 free" in items[0][1]
+      and "it was full" in items[0][1], "spot free message")
+check("<b>SUN SET · NEW EVENT</b>" in items[1][1] and "👥 <b>0 of 32 taken</b> · 🟢 32 free" in items[1][1] and "📍 Sun Set Padel" in items[1][1], "new event message")
+e12 = {"when": "Saturday 12 December at 17:15 - 21:00", "where": "Padelzone Sporthotel", "count": 0, "cap": 64}
+check("📅 Sat 12.12 · <b>17:15–21:00</b>" in CK.alert_text("new", "Stealth Padel One Game Challenge 12.12", e12), "date and time in one line")
+edits = []
+CK.W.edit = lambda mid, text, buttons=None, html=True: (edits.append((mid, text)), True)[1]
+sent = [{"mid": 5, "label": "Stealth Padel One Game Challenge 12.12", "kind": "new"}]
+sent = CK.update_counts(sent, {"Stealth Padel One Game Challenge 12.12": {**e12, "count": 22}}, dt.datetime(2026, 12, 1, 8, 35))
+check(edits and "22 of 64 taken" in edits[0][1] and "🔄 updated 08:35" in edits[0][1] and sent[0]["count"] == 22, "the count is updated in the alert")
+edits.clear(); CK.update_counts(sent, {"Stealth Padel One Game Challenge 12.12": {**e12, "count": 22}})
+check(not edits, "no change: not edited")
 check(items[0][2] == dt.date(2026, 12, 3), "event day read")
 CK.SENT_FILE = F.pathlib.Path("state/sunset_messages.json")
 CK.save_sent([{"mid": 5, "day": "2026-11-01", "label": "Old", "sent": "2026-10-30T10:00:00+00:00"},

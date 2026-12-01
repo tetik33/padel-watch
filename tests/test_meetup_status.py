@@ -27,13 +27,13 @@ t.run_times = lambda wf: (None, False)
 os.makedirs("state", exist_ok=True)
 now = dt.datetime.now(dt.timezone.utc)
 iso = lambda d: d.isoformat(timespec="seconds")
-line = lambda: next(l for l in t.status_text(t.gather(now)).splitlines() if l.startswith("🤝 Meetup"))
+line = lambda: next(l for l in t.status_text(t.gather(now)).splitlines() if l.startswith("🟦 Meetup"))
 mode["body"] = f"# v1 checked={iso(now - dt.timedelta(minutes=3))} changed={iso(now - dt.timedelta(days=1))}\n2099-02-12|19:00|Padel|x||1|\n"
-print(line()); assert line() == "🤝 Meetup — updated 3 min ago · 1 event (every 5 min)", line()
+print(line()); assert line() == "🟦 Meetup     3 min      1 event", line()
 mode["body"] = f"# v1 checked={iso(now - dt.timedelta(minutes=45))} changed=-\n"
-assert line() == "🤝 Meetup — ⚠️ updated 45 min ago · 0 events (every 5 min)", line()
-mode["body"] = "forbidden"; assert "⚠️ could not read the list" in line()
+assert line() == "🟦 Meetup     45 min     ⚠️ late · 0 events", line()
+mode["body"] = "forbidden"; assert "⚠️ could not read" in line()
 open("state/mute.txt", "w").write("meetup " + iso(now + dt.timedelta(hours=2)) + "\n")
-assert "🔕 muted until" in line(); os.remove("state/mute.txt")
-t.MEETUP_URL = ""; assert line() == "🤝 Meetup — not connected"
+assert "🔕 until" in line(); os.remove("state/mute.txt")
+t.MEETUP_URL = ""; assert line() == "🟦 Meetup                not connected"
 print("ALL OK")
