@@ -1427,13 +1427,31 @@ def status_text(info):
 
 # ---- 📌 2 · renewals ------------------------------------------------------------------------------
 def renewals_state(today):
-    data = _json_read(RENEWALS_FILE)
+    """The renewal dates: the newest saved version on GitHub merged with this copy (two bot runs can overlap by
+    a few seconds: a ✅ saved by the other run must not be overwritten by this run's older copy)."""
+    data = merge_renewals(_json_read(RENEWALS_FILE), saved_json(RENEWALS_FILE))
     changed = False
     for k in ("whatsapp", "wispbyte"):            # the countdown starts on the first day
         if not data.get(k):
             data[k] = today.isoformat()
             changed = True
     return data, changed
+
+
+def merge_renewals(mine, newest):
+    """Per date the later one wins; reminders of both are kept."""
+    out = dict(newest or {})
+    for k, v in (mine or {}).items():
+        if k in ("whatsapp", "wispbyte", "github_token", "await_date"):
+            out[k] = max(str(v), str(out.get(k, "")))
+        elif k == "reminders":
+            rem = dict(out.get("reminders") or {})
+            for key, mids in (v or {}).items():
+                rem[key] = sorted(set(rem.get(key, [])) | set(mids))
+            out["reminders"] = rem
+        else:
+            out.setdefault(k, v)
+    return out
 
 
 def renewal_items(data, today):

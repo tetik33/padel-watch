@@ -1,10 +1,10 @@
-# Padel Watch update 2026-12-01 I · one stamp per code file (written with every update, do not edit)
+# Padel Watch update 2026-12-01 J · one stamp per code file (written with every update, do not edit)
 d859c9de community_events.py
 549cd58e community_list.py
 55136408 free_courts.py
 7a2c58e0 shared.py
 438ff9f4 sunset_events.py
-f9954154 telegram_bot.py
+e8f38f92 telegram_bot.py
 5d0e400f tournaments.py
 2bb827cb .github/workflows/free_courts.yml
 f51a1033 .github/workflows/sunset_events.yml
