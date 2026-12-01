@@ -91,6 +91,7 @@ def parse_padelblast(card, today):
           "place": "", "rating": "", "kind": "", "count": None, "cap": None, "unit": "players",
           "status": "", "url": card.get("href") or ""}
     rest = ls[di + 1:]
+    ev["price"] = W.euro(next((l for l in rest if "€" in l), ""))
     other = lambda l: not re.search(r"(?i)rating|•|€|^\d+\s*/\s*\d+|^teams$|registration|completed|cancel|closed|full", l) \
         and len(l) > 3 and clean(l)
     place = next((l for l in ls if re.search(r",\s*(Vienna|Wien)\b", l)), "") or next((l for l in rest if other(l)), "")
@@ -176,7 +177,7 @@ def parse_zii(card, today):
 
     ev = {"title": title, "day": day.isoformat(), "start": start, "end": end, "place": "", "rating": "",
           "kind": "", "count": None, "cap": None, "unit": "players", "waitlist": "", "status": status,
-          "url": card.get("href") or ""}
+          "url": card.get("href") or "", "price": W.euro(ls[pi]) if pi is not None else ""}
     place = clean(value("location"))
     ev["place"] = "location: coming soon" if re.search(r"(?i)coming soon|tba|tbd", place) else place
     for name, unit in (("players", "players"), ("teams", "teams")):
@@ -259,16 +260,12 @@ def alert_text(source, kind, ev, before=None, updated=None):
     time = ev["start"] + (f"–{ev['end']}" if ev.get("end") else "")
     square = {"padelblast": "🟧", "zii": "🟪"}[source]
     lines = [f"{square} <b>{head}</b>", f"<b>{e(ev['title'])}</b>", f"📅 {short_day(ev)}" + (f" · <b>{time}</b>" if time else "")]
-    if ev.get("place"):
-        lines.append("📍 " + e(ev["place"].replace("location:", "").strip() or ev["place"]))
-    if ev.get("count") is not None and ev.get("cap"):
-        teams = ev.get("unit") == "teams"
-        word = "teams" if teams else ("confirmed" if source == "zii" else "taken")
-        free = ev["cap"] - ev["count"]
-        people = f"👥 <b>{ev['count']} of {ev['cap']} {word}</b> · " + ("🔴 full" if free <= 0 else f"🟢 {free} free")
-        if ev.get("waitlist"):
-            people += f" · waitlist {e(str(ev['waitlist']))}"
-        lines.append(people)
+    place = (ev.get("place") or "").replace("location:", "").strip()
+    if place or ev.get("price"):
+        lines.append("📍 " + " · ".join(x for x in (e(place), f"💶 {ev['price']}" if ev.get("price") else "") if x))
+    people = people_text(source, ev)
+    if people:
+        lines.append("👥 " + people)
     extra = " · ".join(x for x in (e(ev["kind"]) if ev.get("kind") else "", f"rating {e(ev['rating'])}" if ev.get("rating") else "") if x)
     if extra:
         lines.append(f"🎯 {extra}")
@@ -277,6 +274,17 @@ def alert_text(source, kind, ev, before=None, updated=None):
     if updated:
         lines.append(f"<i>🔄 updated {updated:%H:%M}</i>")
     return "\n".join(lines)
+
+
+def people_text(source, ev):
+    """The numbers as the site writes them: '4 / 8 teams', '8 / 12 confirmed · waitlist 0 / 5' (+ '🔴 full')."""
+    if ev.get("count") is None or not ev.get("cap"):
+        return ""
+    word = "teams" if ev.get("unit") == "teams" else ("confirmed" if source == "zii" else "players")
+    out = f"{ev['count']} / {ev['cap']} {word}"
+    if ev.get("waitlist"):
+        out += f" · waitlist {html.escape(str(ev['waitlist']))}"
+    return out + (" · 🔴 full" if ev["count"] >= ev["cap"] else "")
 
 
 def update_counts(sent, state, now):

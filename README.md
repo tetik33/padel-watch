@@ -48,7 +48,9 @@ Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays
 - **status** – a table in three groups (Courts · Events · Tournaments): each check, how long ago it ran and what
   it found; ⚠️ where something needs a look. Live alerts of Sun Set, PadelBlast and Zii are written again
   (silently) at every check with the current number of players.
-- the **help** text after /start disappears after 10 minutes (`[bot] help_minutes`); the buttons stay.
+- the **help** text after /start shrinks to one line after 10 minutes (`[bot] help_minutes`). It is never deleted:
+  the bottom buttons belong to it. No other message carries the buttons, so removing old answers never hides them.
+- **renewals** always has ✅ WhatsApp opened and ✅ Logged in to Wispbyte: press them right after doing it (+14 days).
 - **renewals** – what must be renewed when (GitHub token, Wispbyte login, WhatsApp on the spare phone),
   with links. Press ✅ after renewing; reminders come at 09:00 and disappear when you press ✅.
 - **problems** – everything that is broken right now, in plain words with what to do. A new problem also

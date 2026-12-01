@@ -476,6 +476,25 @@ HELP = (
 )
 
 HELP_MINUTES = W.get("bot", "help_minutes", 10)
+HELP_SHORT = "🎾 padelcheck · the buttons are below · type help for the full list"
+
+
+def shrink_help(now=None):
+    """10 minutes after the help text: it becomes one short line. It is NOT deleted, because the bottom buttons
+    belong to this message: deleting it would take the buttons away. Returns True when the file changed."""
+    try:
+        data = json.loads(W.LAST_FILE.read_text(encoding="utf-8"))
+        entry = data.get("help") or {}
+        age = ((now or W.now_utc()) - dt.datetime.fromisoformat(entry["sent"])).total_seconds() / 60
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    if entry.get("short") or age < HELP_MINUTES:
+        return False
+    for mid in entry.get("mids", []):
+        W.edit(mid, HELP_SHORT, html=False)
+    entry["short"] = True
+    W.LAST_FILE.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return True
 
 RESET_TEXT = ("🧹 <b>FRESH START?</b>\n"
               "All 5 topics are deleted with every message in them, then made again, empty. "
@@ -497,7 +516,8 @@ def fresh_start():
     LAST_DIRTY.clear()
     ensure_topics()                                       # new topics, saved to GitHub
     commit_files("Fresh start", add=[PINNED_FILE, str(W.LAST_FILE)])
-    say("🧹 Fresh start done. Everything new appears in these topics from now on.\n\n" + HELP, topic="status", slot="help")
+    say("🧹 Fresh start done. Everything new appears in these topics from now on.\n\n" + HELP, markup=keyboard(),
+        topic="status", slot="help")
     update_status(force=True, create=True)
 
 def tg(method, **params):
@@ -540,7 +560,8 @@ def say(text, markup=None, topic="status", html_mode=False, slot=None):
     """Sends a reply into a topic (Status & problems unless another is named). Returns its message id, or None.
     slot: the kind of answer; the previous answer of the same kind is removed (see keep)."""
     try:
-        res = tg("sendMessage", chat_id=CHAT, text=text, reply_markup=markup or keyboard(),
+        # only the help message carries the bottom buttons: deleting any other answer then never takes them away
+        res = tg("sendMessage", chat_id=CHAT, text=text, reply_markup=markup,
                  message_thread_id=W.topic(topic), parse_mode="HTML" if html_mode else None,
                  disable_web_page_preview="true")
         mid = (res or {}).get("result", {}).get("message_id")
@@ -1483,7 +1504,7 @@ RENEW_KEYS = {"rn:wa": "whatsapp", "rn:wb": "wispbyte", "rn:gh": "github_token"}
 
 def renewals_markup(data, today):
     row = [{"text": RENEW_BUTTONS[k][0], "callback_data": RENEW_BUTTONS[k][1]}
-           for k, _, left in renewal_items(data, today) if _due_mark(k, left)]
+           for k, _, left in renewal_items(data, today) if k in ("whatsapp", "wispbyte") or _due_mark(k, left)]
     return {"inline_keyboard": [row[i:i + 2] for i in range(0, len(row), 2)]}
 
 
@@ -1882,7 +1903,7 @@ def process(cmds, other):
             elif cmd == "reset_yes":
                 fresh_start()
             elif cmd == "menu":
-                say(HELP, topic="status", slot="help")
+                say(HELP, markup=keyboard(), topic="status", slot="help")
                 update_status(force=True, create=True)     # /start also brings back the three pinned messages
             elif cmd == "stop":
                 if urgent_since():
@@ -1901,7 +1922,7 @@ def process(cmds, other):
                 pass
     awaiting = bool(_json_read(RENEWALS_FILE).get("await_date"))
     if other and not cmds and not wiz_ops and not awaiting:
-        say(HELP, topic="status", slot="help")
+        say(HELP, markup=keyboard(), topic="status", slot="help")
     if wiz_ops:
         try:
             if wiz_run(wiz_ops):
@@ -1943,7 +1964,7 @@ def process(cmds, other):
     remove_taps()
     while EPHEMERAL:
         W.delete(EPHEMERAL.pop())
-    if W.expire_last({"help": HELP_MINUTES}):          # the help text goes 10 minutes after it came (the buttons stay)
+    if shrink_help():                                  # the help text shrinks to one line after 10 minutes
         LAST_DIRTY.append(1)
     if LAST_DIRTY:
         LAST_DIRTY.clear()

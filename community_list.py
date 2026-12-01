@@ -9,6 +9,8 @@ import html
 import json
 import re
 
+import shared as W
+
 ORGS = {  # key: (colour square + name, short name, page when an event has no own link)
     "ss": ("🟩", "SUN SET", "Sun Set", "https://sunsetpadel.at/events"),
     "pb": ("🟧", "PADELBLAST", "PadelBlast", "https://padelblast.co/tournaments?communityId=6a6364203f4e607b710ba5ad"),
@@ -27,15 +29,13 @@ def tag(org):
 
 
 def spots(count, cap, unit="", waitlist=""):
-    """'🟢 5 of 8 free' / '🔴 full (8 / 8)'."""
+    """The numbers as the site writes them: '19 / 20 participants', '4 / 8 teams' (+ '· 🔴 full')."""
     if count is None or not cap:
         return ""
-    word = " teams" if unit == "teams" else ""
-    if count >= cap:
-        out = f"🔴 full ({count} / {cap}{word})"
-    else:
-        out = f"🟢 {cap - count} of {cap}{word} free"
-    return out + (f" · waitlist {waitlist}" if waitlist else "")
+    out = f"{count} / {cap} {unit or 'participants'}"
+    if waitlist:
+        out += f" · waitlist {waitlist}"
+    return out + (" · 🔴 full" if count >= cap else "")
 
 
 # ---- reading the saved lists -> one common shape --------------------------------------------------
@@ -52,7 +52,7 @@ def from_sunset(details, today):
         out.append({"org": "ss", "day": day, "start": m.group(1) if m else "", "end": (m.group(2) or "") if m else "",
                     "title": title,
                     "url": ORGS["ss"][3], "spots": spots(d.get("count"), d.get("cap")),
-                    "where": d.get("where", ""), "extra": ""})
+                    "where": d.get("where", ""), "extra": "", "price": W.euro(d.get("price"))})
     return out
 
 
@@ -67,13 +67,15 @@ def from_community(saved, today):
             status = (ev.get("status") or "").lower()
             if day < today or "complet" in status or "cancel" in status:
                 continue
-            s = spots(ev.get("count"), ev.get("cap"), ev.get("unit", ""), ev.get("waitlist", ""))
+            unit = "teams" if ev.get("unit") == "teams" else ("confirmed" if src == "zii" else "players")
+            s = spots(ev.get("count"), ev.get("cap"), unit, ev.get("waitlist", ""))
             if not ev.get("open"):
-                s = "⚪ registration not open" + (f" · {s[2:]}" if s else "")
-            extra = " · ".join(x for x in (ev.get("kind", ""), f"rating {ev['rating']}" if ev.get("rating") else "") if x)
+                s = "⚪ registration not open" + (f" · {s}" if s else "")
+            extra = " · ".join(x for x in (ev.get("kind", ""), ev.get("rating", "")) if x)
             out.append({"org": org, "day": day, "start": ev.get("start", ""), "end": ev.get("end", ""),
                         "title": ev.get("title", ""), "url": ev.get("url") or ORGS[org][3], "spots": s,
-                        "where": ev.get("place", ""), "extra": extra})
+                        "where": ev.get("place", "").replace("location:", "").strip(), "extra": extra,
+                        "price": ev.get("price", "")})
     return out
 
 
@@ -91,17 +93,24 @@ def from_meetup(body, today):
         if day < today:
             continue
         out.append({"org": "mu", "day": day, "start": f[1], "end": "", "title": f[2], "url": f[6] or ORGS["mu"][3],
-                    "spots": f"👥 {f[5]} going" if f[5] else "", "where": f[3], "extra": ""})
+                    "spots": f"{f[5]} going" if f[5] else "", "where": f[3], "extra": "", "price": W.euro(f[4])})
     return out
 
 
 # ---- the message -----------------------------------------------------------------------------------
 def event_block(ev):
+    """🟧 16:00–18:00 · title (link) / 👥 4 / 8 teams / 📍 place · 💶 30 € / 🎯 Americano · doubles · 500–3500"""
     time = ev["start"] + (f"–{ev['end']}" if ev.get("end") else "")
-    head = tag(ev["org"]) + (f"  ·  <b>{e(time)}</b>" if time else "")
-    title = f'<a href="{e(ev["url"])}">{e(ev["title"])}</a>' + (f" · <i>{e(ev['extra'])}</i>" if ev.get("extra") else "")
-    last = " · ".join(x for x in (ev.get("spots", ""), e(ev.get("where", ""))) if x)
-    return "\n".join(x for x in (head, "   " + title, "   " + last if last else "") if x)
+    head = ORGS[ev["org"]][0] + (f" <b>{e(time)}</b> ·" if time else "") + f' <a href="{e(ev["url"])}">{e(ev["title"])}</a>'
+    lines = [head]
+    if ev.get("spots"):
+        lines.append(f"👥 {ev['spots']}" if not ev["spots"].startswith("⚪") else ev["spots"])
+    place = " · ".join(x for x in (e(ev.get("where", "")), f"💶 {e(ev['price'])}" if ev.get("price") else "") if x)
+    if place:
+        lines.append(f"📍 {place}")
+    if ev.get("extra"):
+        lines.append(f"🎯 <i>{e(ev['extra'])}</i>")
+    return "\n".join(lines)
 
 
 def build(which, events, now, unread=()):
@@ -121,9 +130,9 @@ def build(which, events, now, unread=()):
         if ev["day"] != last:
             d = ev["day"]
             label = "today" if d == today else "tomorrow" if d == today + dt.timedelta(days=1) else ""
-            part = f"\n📅 <b><u>{WD[d.weekday()]} {d:%d.%m}</u></b>" + (f"  <i>{label}</i>" if label else "")
+            part = f"\n📅 <b><u>{WD[d.weekday()]} {d:%d.%m}</u></b>" + (f"  <i>{label}</i>" if label else "") + "\n"
             last = d
-        blocks.append(part + "\n" + event_block(ev))
+        blocks.append((part if part else "\n") + event_block(ev))
     orgs = len({ev["org"] for ev in chosen})
     foot = [f"\n✅ <i>{len(chosen)} event{'s' if len(chosen) != 1 else ''}"
             + (f" · {orgs} organizer{'s' if orgs != 1 else ''}" if which == "all" else "") + "</i>"]

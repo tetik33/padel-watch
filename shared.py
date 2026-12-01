@@ -6,6 +6,7 @@
  * health_*.txt  one file per watcher: how many runs in a row could not read the website
 """
 import datetime as dt
+import re
 import json
 import os
 import pathlib
@@ -179,6 +180,18 @@ TOPIC_NAMES = {"alerts": "Live alerts", "week": "Plan my week", "urgent": "Urgen
 
 
 VERSIONS_FILE = pathlib.Path("versions.txt")    # "<stamp> <path>" per code file, written with every update
+
+
+def euro(text):
+    """'30€', '€ 23,00', '20 €', '€10.50' -> '30 €', '23 €', '20 €', '10.50 €'; 0 -> 'free'; nothing found -> ''."""
+    m = re.search(r"(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR\b))", str(text or ""), re.I)
+    if not m:
+        return "free" if re.search(r"(?i)\b(free|gratis|kostenlos)\b", str(text or "")) else ""
+    n = (m.group(1) or m.group(2)).replace(",", ".")
+    value = float(n)
+    if value == 0:
+        return "free"
+    return (f"{value:.0f}" if value == int(value) else f"{value:.2f}") + " €"
 
 
 def file_stamp(path):

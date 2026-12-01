@@ -197,13 +197,12 @@ def when_line(t, e):
 def alert_text(kind, t, e, note="", updated=None):
     """The alert; at every check it is written again with the current number of players (silent edit)."""
     c, cap = e.get("count"), e.get("cap")
-    if c is not None and cap:
-        people = f"👥 <b>{c} of {cap} taken</b> · " + ("🔴 full" if c >= cap else f"🟢 {cap - c} free")
-    else:
-        people = ""
+    people = f"👥 {c} / {cap} participants" + (" · 🔴 full" if c >= cap else "") if c is not None and cap else ""
+    price = W.euro(e.get("price"))
+    place = " · ".join(x for x in (html.escape(e.get("where") or ""), f"💶 {price}" if price else "") if x)
     body = ["🟩 <b>SUN SET · " + ("SPOT FREE" if kind == "spot" else "NEW EVENT") + "</b>",
             f"<b>{html.escape(t)}</b>", when_line(t, e),
-            f"📍 {html.escape(e['where'])}" if e.get("where") else "", people, note,
+            f"📍 {place}" if place else "", people, note,
             f"<i>🔄 updated {updated:%H:%M}</i>" if updated else ""]
     return "\n".join(x for x in body if x)
 
