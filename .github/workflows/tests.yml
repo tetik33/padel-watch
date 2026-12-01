@@ -33,15 +33,5 @@ jobs:
       - name: Check the files and run all tests
         run: python tests/run_tests.py
 
-      - name: Tell me on Telegram
-        if: failure()
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-        run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then exit 0; fi
-          curl -s -o /dev/null -w "Telegram HTTP %{http_code}\n" -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "disable_web_page_preview=true" \
-            --data-urlencode "text=❌ PADEL WATCH · test failed after your upload"$'\n\n'"Upload: ${COMMIT_MSG:-manual run}"$'\n\n'"Open the red run to see which file is wrong: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      # A failed test is shown as one line in the pinned problems message (🧪 Tests), without a notification,
+      # and disappears by itself after the next good run. No Telegram message from here.
