@@ -1472,33 +1472,39 @@ def _due_mark(key, left):
 
 
 def renewals_text(data, today):
+    """📌 renewals in the status style: groups, one line per item (a due item starts with ⚠️ / 🔴)."""
     a = lambda key, text: f'<a href="{LINKS[key]}">{text}</a>'
-    lines = ["📌 <b>PADEL WATCH · renewals</b>", ""]
-    for key, due, left in renewal_items(data, today):
-        mark = _due_mark(key, left)
+    items = renewal_items(data, today)
+    due_soon = sum(1 for k, _, left in items if _due_mark(k, left))
+    out = ["📌 <b>PADEL WATCH · RENEWALS</b>",
+           f"⚠️ <i>{due_soon} due soon · press ✅ right after doing it</i>" if due_soon
+           else "✅ <i>nothing due soon · press ✅ right after doing it</i>"]
+    def icon(key, left, normal):
+        return _due_mark(key, left).strip() or normal
+    def date(due, left, year=False):
+        if left < 0:
+            return f"<b>overdue</b> since {due:%a %d.%m}"
+        if left == 0:
+            return "<b>TODAY</b>"
+        return f"{due:%a %d.%m}" + (f".{due:%Y}" if year else "") + f" · in {left} day{'s' if left != 1 else ''}"
+    out += ["", "🔁 <b><u>EVERY 14 DAYS</u></b>", "<i>open WhatsApp on the spare phone · log in to Wispbyte</i>"]
+    for key, due, left in items:
         if key == "whatsapp":
-            when = f"overdue since {due:%a %d.%m.}" if left < 0 else f"open WhatsApp on the spare phone by {due:%a %d.%m.}"
-            lines.append(f"📱 WhatsApp login — {mark}{when}")
+            out.append(f"{icon(key, left, '📱')} <b>WhatsApp</b> · {date(due, left)}")
         elif key == "wispbyte":
-            when = f"overdue since {due:%a %d.%m.}" if left < 0 else f"log in by {due:%a %d.%m.}"
-            lines.append(f"🖥 {a('wispbyte', 'Wispbyte server')} — {mark}{when}\n      otherwise the WhatsApp bridge stops")
-        else:
-            if left < 0:
-                when = f"expired on {due:%a %d.%m.} — the checks have stopped"
-            elif left == 0:
-                when = f"expires TODAY · {due:%a %d.%m.}"
-            else:
-                when = f"in {left} day{'s' if left != 1 else ''} · {due:%a %d.%m.%Y}"
-            lines.append(f"🔑 {a('github_token', 'GitHub token')} — {mark}{when}\n      used by cron-job.org to start the checks")
-    lines += [f"🔐 {a('server_key', 'Server key')} — never expires",
-              f"🤖 {a('bot_token', 'Telegram bot token')} — never expires",
-              f"⏰ {a('cron', 'cron-job.org')} — never expires",
-              f"🤝 {a('google', 'Google script')} — never expires"]
-    return "\n".join(lines)
+            out.append(f"{icon(key, left, '🖥')} <b>{a('wispbyte', 'Wispbyte')}</b> · {date(due, left)}")
+    out += ["", "🔑 <b><u>TOKENS</u></b>"]
+    for key, due, left in items:
+        if key == "github_token":
+            out.append(f"{icon(key, left, '🔑')} <b>{a('github_token', 'GitHub token')}</b> · {date(due, left, year=True)}")
+    out += ["", "♾️ <b><u>NEVER EXPIRE</u></b>",
+            f"🔐 {a('server_key', 'Server key')} · 🤖 {a('bot_token', 'Bot token')}",
+            f"⏰ {a('cron', 'cron-job.org')} · 🤝 {a('google', 'Google script')}"]
+    return "\n".join(out)
 
 
-RENEW_BUTTONS = {"whatsapp": ("✅ WhatsApp opened", "rn:wa"), "wispbyte": ("✅ Logged in to Wispbyte", "rn:wb"),
-                 "github_token": ("✅ GitHub token renewed", "rn:gh")}
+RENEW_BUTTONS = {"whatsapp": ("✅ WhatsApp", "rn:wa"), "wispbyte": ("✅ Wispbyte", "rn:wb"),
+                 "github_token": ("✅ GitHub token", "rn:gh")}
 RENEW_KEYS = {"rn:wa": "whatsapp", "rn:wb": "wispbyte", "rn:gh": "github_token"}
 
 
