@@ -60,12 +60,15 @@ LOCATIONS = [
      84958, [116220, 116221, 116222, 116223, 116224]),
     ("Padelzone Floridsdorf", "1210", "https://www.eversports.at/sb/padelzone-wien-or-floridsdorf-powered-by-cupra",
      78472, [99442, 99443, 99444, 99445]),       # indoor 1-4 (98662-98665 = outdoor 1-3 + single, left out)
-    ("Smash Leopoldau", "1210", "https://www.eversports.at/sb/smash-leopoldau", None, None),   # found automatically
+    ("Smash Leopoldau", "1210", "https://www.eversports.at/sb/smash-leopoldau",
+     85725, [118096, 118097, 118098, 118099]),   # Platz 1-4 (opens 14.12.2026)
 ]
 # New venues whose Eversports numbers are not known yet: the script finds the facility on the booking page and
 # the courts from their bookings, and remembers them (padelzone_state.json). A court without any booking in
 # the week is counted as free. Days before the opening are not checked.
-AUTO = {"https://www.eversports.at/sb/smash-leopoldau": {"courts": 4, "opens": "2026-12-14"}}
+AUTO = {}
+# Clubs that open later: days before the opening are not checked (facility: first day)
+OPENS = {85725: "2026-12-14"}                       # Smash Leopoldau
 FAR_LOCATIONS = [  # farther away: listed at the end, never start an urgent message on their own
     ("Padelzone Wienerberg", "1100", "https://www.eversports.at/sb/padelzone-wien-or-candc-wienerberg",
      77636, [90282, 90283]),                                   # 91073 = single court
@@ -220,9 +223,11 @@ def free_starts(booked, courts, days, starts, now, close=1440):
     """{(date, start): [court numbers free from start for DURATION_MIN]}"""
     out = {}
     seen = booked.get("_seen")
+    last = max(seen) if seen else None
     for day in days:
-        if seen is not None and day.isoformat() not in seen:
-            continue                                           # Eversports sent nothing for this day: not read
+        if seen is not None and day.isoformat() not in seen and (last is None or day.isoformat() > last):
+            continue          # after the last day Eversports sent anything: maybe not bookable yet, so not read
+        # (a day without any booking before that last day is simply all free)
         for s in starts:
             if day == now.date() and s <= now.hour * 60 + now.minute:
                 continue                                           # already started today
@@ -305,8 +310,9 @@ def scan(days, starts, now, session=None):
             if url in AUTO:
                 results.append((i, scan_auto(session, i, days, starts, now, span), None))
                 continue
-            results.append((i, free_starts(booked_slots(session, facility, courts, now.date(), span), courts, days, starts, now,
-                                                to_min(CLOSES.get(facility, "24:00"))), None))
+            open_days = [d for d in days if d.isoformat() >= OPENS.get(facility, "")]
+            results.append((i, free_starts(booked_slots(session, facility, courts, now.date(), span), courts, open_days,
+                                           starts, now, to_min(CLOSES.get(facility, "24:00"))), None))
         except Exception as exc:  # noqa: BLE001
             print(f"  could not check: {exc}")
             results.append((i, None, str(exc) if "status" in str(exc) else exc.__class__.__name__))
@@ -733,8 +739,8 @@ def day_report(arg, now=None, session=None):
             every, _ = booked_week(session, facility, courts, day, every_court=True)
         except Exception:  # noqa: BLE001
             every = {}
-        if day.isoformat() not in seen:
-            lines += ["⚠️ Eversports sent nothing for this day", ""]
+        if day.isoformat() not in seen and not any(d > day.isoformat() for d in seen):
+            lines += ["⚠️ Eversports sent nothing for this day or later in the week (maybe not bookable yet)", ""]
             continue
         for n, court in enumerate(courts, 1):
             busy = merge(booked.get((day.isoformat(), court), []))
@@ -1090,32 +1096,43 @@ def urgent_off():
 
 
 def find_report(session=None):
-    """'find': how Eversports writes the facility number, on a page where we know it (Sporthotel 84958) and on
-    the new venue's page. Only short pieces of the page around the number are shown (no personal data there)."""
+    """'find': how Eversports writes the numbers of a club and its courts, on Sporthotel (where we know them:
+    facility 84958, court 116220) and on the new venue's page. Only short pieces of the page are shown."""
     session = session or make_session()
-    lines = ["🔍 Eversports facility test", ""]
-    pages = [(ALL[0][3], str(ALL[0][4]))] + [(url, None) for url in AUTO]
-    for url, known in pages:
+    lines = ["🔍 Eversports test 2", ""]
+    pages = [(ALL[0][3], [str(ALL[0][5][0]), "Court 1"])] + [(ALL[2][3], ["Platz 1", "court", "Sperre"])]
+    for url, needles in pages:
         try:
             r = session.get(url, timeout=20)
             text = r.text or ""
         except Exception as exc:  # noqa: BLE001
             lines += [f"{url}: could not open ({exc.__class__.__name__})", ""]
             continue
-        lines.append(f"{url.rsplit('/', 1)[-1]} · status {r.status_code} · {len(text)} characters")
-        needle = known or "acility"
-        spots = [m.start() for m in re.finditer(re.escape(needle), text)][:6]
-        if not spots and not known:
-            spots = [m.start() for m in re.finditer(r"\b\d{5}\b", text)][:6]
-        for at in spots:
-            piece = text[max(0, at - 70): at + 60].replace("\n", " ")
-            lines.append("  … " + re.sub(r"\s+", " ", piece) + " …")
-        if not spots:
-            lines.append("  (nothing found)")
+        lines.append(f"<b>{url.rsplit('/', 1)[-1]}</b> · {len(text)} characters")
+        for needle in needles:
+            spots = [m.start() for m in re.finditer(re.escape(needle), text, re.I)][:3]
+            lines.append(f"“{needle}”: {len([m for m in re.finditer(re.escape(needle), text, re.I)])}×")
+            for at in spots:
+                piece = re.sub(r"\s+", " ", text[max(0, at - 90): at + 70])
+                lines.append("  … " + esc(piece) + " …")
         lines.append("")
+    # where the calendar gets its courts from (a few addresses the Eversports calendar is known to use)
+    fac = 85725
+    for addr in (f"https://www.eversports.at/api/booking/calendar/update?facilityId={fac}&date=2026-12-14&sport=padel",
+                 f"https://www.eversports.at/api/booking/calendar/update?facilityId={fac}&date=2026-12-14&sportId=978",
+                 f"https://www.eversports.at/api/courts?facilityId={fac}",
+                 f"https://www.eversports.at/api/slot?facilityId={fac}&startDate=2026-12-07"):
+        try:
+            r = session.get(addr, headers={"X-Requested-With": "XMLHttpRequest"}, timeout=20)
+            body = r.text or ""
+            ids = sorted(set(re.findall(r'data-court(?:-id)?=["\']?(\d{5,7})', body) + re.findall(r'"court"\s*:\s*"?(\d{5,7})', body)))
+            lines.append(f"<b>{esc(addr.split('/api/')[1][:60])}</b> · status {r.status_code} · {len(body)} chars · court ids: {', '.join(ids[:8]) or 'none'}")
+            lines.append("  … " + esc(re.sub(r"\s+", " ", body[:260])) + " …")
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"{esc(addr.split('/api/')[1][:60])}: {exc.__class__.__name__}")
     text = "\n".join(lines)
-    print(text)
-    send_telegram(esc(text)[:3900])
+    print(re.sub("<[^>]+>", "", text))
+    send_telegram(text[:3900])
     return text
 
 
