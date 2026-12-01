@@ -1,4 +1,4 @@
-import datetime as dt, os, pathlib, tempfile, sys
+import json, datetime as dt, os, pathlib, tempfile, sys
 sys.path.insert(0, ".")
 import tournaments as E
 
@@ -55,6 +55,14 @@ spot=next(t for t,_,_ in sent if "SPOT FREE" in t); new=next(t for t,_,_ in sent
 check("🏆 <b>PADEL-AUSTRIA · SPOT FREE</b>" in spot and "📅 Sun 22.11 · <b>16:00–21:00</b>" in spot and "👥 13 / 16 players" in spot,
       "spot free alert")
 check("NEW Afterwork" in new and "🔎 your rules:" in new and "🎯 <i>Starter · Offener Bewerb</i>" in new, "new tournament alert")
+# many new at once (a new season): one combined message instead of one alert each
+sent.clear()
+c3 = c2 + [dict(cards[1], title=f"Season {i}", date="2026-12-0%d" % (i + 1), time="19:00-22:00") for i in range(5)]
+E.run(all_cards=c3, now=now)
+check(len(sent) == 1 and "5 NEW OR FREE TOURNAMENTS" in sent[0][0] and sent[0][0].count("🏆 <b>19:00–22:00</b>") == 5,
+      "more than 3 at once: one combined message")
+saved = json.loads(E.SENT.read_text())
+check(len(saved[-1]["keys"]) == 5, "the combined message goes when all five are closed")
 # long list is split into several messages
 big=[dict(cards[1], title=f"Event {i}", date=(dt.date(2026,12,10)+dt.timedelta(days=i%20)).isoformat()) for i in range(40)]
 os.environ["MODE"]="report"; sent.clear(); E.STATE.unlink(); E.run(all_cards=big,now=now)
