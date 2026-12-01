@@ -13,6 +13,7 @@
    "unit": "players",
    "status": "Registration open",
    "url": "https://padelblast.co/tournaments/6af198b6415bbe89ad229b31/overview",
+   "price": "30 €",
    "open": true
   },
   "https://padelblast.co/tournaments/6afc5d0040d9930066efcc6f/overview": {
@@ -28,6 +29,7 @@
    "unit": "teams",
    "status": "Registration open",
    "url": "https://padelblast.co/tournaments/6afc5d0040d9930066efcc6f/overview",
+   "price": "30 €",
    "open": true
   },
   "https://padelblast.co/tournaments/6b09d5587c912cec1e7e877e/overview": {
@@ -43,6 +45,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6b09d5587c912cec1e7e877e/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6af198d8415bbe89ad229b33/overview": {
@@ -58,6 +61,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6af198d8415bbe89ad229b33/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ae4709120bde87b26a9f7f2/overview": {
@@ -73,6 +77,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ae4709120bde87b26a9f7f2/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ae46feb20bde87b26a9f7ec/overview": {
@@ -88,6 +93,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ae46feb20bde87b26a9f7ec/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ae4704220bde87b26a9f7ee/overview": {
@@ -103,6 +109,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ae4704220bde87b26a9f7ee/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ade110ac498eab8aa20a558/overview": {
@@ -118,6 +125,7 @@
    "unit": "teams",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ade110ac498eab8aa20a558/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ad7b000afa226e69e8daa25/overview": {
@@ -133,6 +141,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ad7b000afa226e69e8daa25/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ad7afccafa226e69e8daa22/overview": {
@@ -148,6 +157,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ad7afccafa226e69e8daa22/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ad7af8cafa226e69e8daa19/overview": {
@@ -163,6 +173,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ad7af8cafa226e69e8daa19/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ad5ee7c46918989070d3c8a/overview": {
@@ -178,6 +189,7 @@
    "unit": "teams",
    "status": "Cancelled",
    "url": "https://padelblast.co/tournaments/6ad5ee7c46918989070d3c8a/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ada258dc6c63112d3584052/overview": {
@@ -193,6 +205,7 @@
    "unit": "teams",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ada258dc6c63112d3584052/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ad203d946918989070d19c8/overview": {
@@ -208,6 +221,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ad203d946918989070d19c8/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6acf662e46918989070d1136/overview": {
@@ -223,6 +237,7 @@
    "unit": "players",
    "status": "Cancelled",
    "url": "https://padelblast.co/tournaments/6acf662e46918989070d1136/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6acf65fc46918989070d1135/overview": {
@@ -238,6 +253,7 @@
    "unit": "players",
    "status": "Cancelled",
    "url": "https://padelblast.co/tournaments/6acf65fc46918989070d1135/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6acf658f46918989070d112d/overview": {
@@ -253,6 +269,7 @@
    "unit": "players",
    "status": "Cancelled",
    "url": "https://padelblast.co/tournaments/6acf658f46918989070d112d/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ace763c46918989070d0ed2/overview": {
@@ -268,6 +285,7 @@
    "unit": "teams",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ace763c46918989070d0ed2/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ac6648a6e51bba783d67fb0/overview": {
@@ -283,6 +301,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ac6648a6e51bba783d67fb0/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ac663386e51bba783d67f8a/overview": {
@@ -298,6 +317,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ac663386e51bba783d67f8a/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ac664406e51bba783d67fad/overview": {
@@ -313,6 +333,7 @@
    "unit": "players",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ac664406e51bba783d67fad/overview",
+   "price": "30 €",
    "open": false
   },
   "https://padelblast.co/tournaments/6ac386c46e51bba783d67628/overview": {
@@ -328,6 +349,7 @@
    "unit": "teams",
    "status": "Completed",
    "url": "https://padelblast.co/tournaments/6ac386c46e51bba783d67628/overview",
+   "price": "30 €",
    "open": false
   }
  },
@@ -346,6 +368,7 @@
    "waitlist": "0 / 5",
    "status": "Booking open",
    "url": "https://ziipadel.com/zii-padel/events/f411325f-4e9d-4425-925b-c7c5af74a270",
+   "price": "23 €",
    "open": true
   },
   "https://ziipadel.com/zii-padel/events/b34b35ad-6f38-415f-b850-bdc1a705b2e6": {
@@ -362,6 +385,7 @@
    "waitlist": "",
    "status": "Booking open",
    "url": "https://ziipadel.com/zii-padel/events/b34b35ad-6f38-415f-b850-bdc1a705b2e6",
+   "price": "40 €",
    "open": true
   }
  }
