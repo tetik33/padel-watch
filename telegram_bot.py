@@ -520,7 +520,7 @@ def tg(method, **params):
             with urllib.request.urlopen(req, timeout=http_timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            if exc.code == 400 and params.get("message_thread_id"):
+            if exc.code == 400 and params.get("message_thread_id") and method != "deleteForumTopic":
                 body = exc.read().decode("utf-8", "ignore").lower() if hasattr(exc, "read") else ""
                 if "thread" in body or "topic" in body:
                     BROKEN.add(int(params.pop("message_thread_id")))   # topic broken: normal chat, made again later
@@ -1079,16 +1079,39 @@ def remove_taps():
             print(f"WARNING: could not delete the tap message {mid} ({type(exc).__name__}).")
 
 
+STRAY_FILE = "state/stray_topics.json"   # extra topics Telegram did not let us delete yet: tried again next runs
+
+
 def remove_stray_topics():
     """Every message sent in "New chat" opens a new topic (named after the button). The bot answers in its own
-    five topics, so these extra topics are deleted (with the tap in them)."""
-    while STRAY:
-        t = STRAY.pop()
+    five topics, so these extra topics are deleted (with the tap in them). One that cannot be deleted right away
+    is remembered and tried again at the next runs (for up to a day)."""
+    waiting = _json_read(STRAY_FILE) or {}
+    now = time.time()
+    for t in STRAY:
+        waiting.setdefault(str(t), now)
+    STRAY.clear()
+    if not waiting:
+        return
+    left = {}
+    for t, since in waiting.items():
         try:
-            tg("deleteForumTopic", chat_id=CHAT, message_thread_id=t)
+            tg("deleteForumTopic", chat_id=CHAT, message_thread_id=int(t))
             print(f"Removed the extra topic {t} (opened by a button tap).")
         except Exception as exc:  # noqa: BLE001
-            print(f"WARNING: could not remove the extra topic {t} ({type(exc).__name__}).")
+            why = str(exc)[:120]
+            try:                                          # Telegram's own reason, for the log
+                why = exc.read().decode("utf-8", "ignore")[:160] or why
+            except Exception:  # noqa: BLE001
+                pass
+            if "not found" in why.lower() or "invalid" in why.lower() or now - float(since) > 86400:
+                print(f"Extra topic {t}: gone or too old, not tried again ({why}).")
+            else:
+                print(f"WARNING: could not remove the extra topic {t} yet ({why}); trying again next run.")
+                left[t] = since
+    if left != (_json_read(STRAY_FILE) or {}):
+        _json_write(STRAY_FILE, left)
+        LAST_DIRTY.append(1)
 
 def run_times(workflow):
     runs = gh(f"actions/workflows/{workflow}/runs?per_page=8").get("workflow_runs", [])
@@ -1979,12 +2002,14 @@ def process(cmds, other):
     remove_taps()
     while EPHEMERAL:
         W.delete(EPHEMERAL.pop())
-    if W.expire_last({"help": HELP_MINUTES}):          # the help text goes after 10 minutes (the buttons stay:
-        LAST_DIRTY.append(1)                           # they belong to the one-line message of show_keys)
+    # the help text goes after 10 minutes (the buttons stay: they belong to the one-line message of show_keys),
+    # "✅ Noted …" and error notes after 15 minutes
+    if W.expire_last({"help": HELP_MINUTES, "renew": 15, "error": 15}):
+        LAST_DIRTY.append(1)
     if LAST_DIRTY:
         LAST_DIRTY.clear()
         try:
-            commit_files("Newest answers", add=[str(W.LAST_FILE)])
+            commit_files("Newest answers", add=[str(W.LAST_FILE)] + ([STRAY_FILE] if os.path.exists(STRAY_FILE) else []))
         except Exception as exc:  # noqa: BLE001
             print(f"WARNING: could not save the newest answers ({type(exc).__name__}).")
     return failed

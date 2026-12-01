@@ -201,7 +201,7 @@ def alert_text(kind, t, e, note="", updated=None):
     price = W.euro(e.get("price"))
     place = " · ".join(x for x in (html.escape(e.get("where") or ""), f"💶 {price}" if price else "") if x)
     body = ["🟩 <b>SUN SET · " + ("SPOT FREE" if kind == "spot" else "NEW EVENT") + "</b>",
-            f"<b>{html.escape(t)}</b>", when_line(t, e),
+            f'<b><a href="{html.escape(e.get("url") or URL)}">{html.escape(t)}</a></b>', when_line(t, e),
             f"📍 {place}" if place else "", people, note,
             f"<i>🔄 updated {updated:%H:%M}</i>" if updated else ""]
     return "\n".join(x for x in body if x)
@@ -231,7 +231,7 @@ def update_counts(sent, events, now=None):
         e = events.get(m.get("label"))
         if e and e.get("count") is not None and e.get("count") != m.get("count"):
             ok = W.edit(m["mid"], alert_text(m.get("kind", "new"), m["label"], e, updated=now),
-                        buttons=[[("Book on sunsetpadel.at", URL)]])
+                        buttons=[[("Book on sunsetpadel.at", e.get("url") or URL)]])
             if not ok:
                 continue                               # the message is gone (deleted in Telegram)
             m["count"] = e["count"]
@@ -274,13 +274,13 @@ def save_sent(sent):
     SENT_FILE.write_text(json.dumps(sent, indent=1) + "\n", encoding="utf-8")
 
 
-def send_alert(title, text):
+def send_alert(title, text, url=None):
     """Sends one alert into the Live alerts topic, with a button to the events page.
     Returns its message id, True when Telegram is not set up (only printed), or None when it failed."""
     if not (os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")):
         print("Telegram is not configured, alert only printed:\n" + text)
         return True
-    return W.send(text[:4000], "alerts", buttons=[[("Book on sunsetpadel.at", URL)]])
+    return W.send(text[:4000], "alerts", buttons=[[("Book on sunsetpadel.at", url or URL)]])
 
 
 LAST_TITLE = ""
@@ -299,6 +299,19 @@ def describe_page(text):
     return (f"page title: {LAST_TITLE!r} · {len(text)} characters · {len(lines)} lines"
             + (f" · looks like {hint}" if hint else "")
             + "\nfirst lines: " + " | ".join(lines[:12])[:600])
+
+
+LINKS = []     # [(text, href)] of the page, filled by read_page
+
+
+def event_link(title, links=None):
+    """The event's own page (a link whose text contains the title), else the events page."""
+    t = title.lower().strip()
+    found = [h for text, h in (LINKS if links is None else links)
+             if h and t and t in (text or "").lower() and h.split("#")[0].rstrip("/") != URL.rstrip("/")
+             and h.startswith("http")]
+    found.sort(key=lambda h: ("event" not in h.lower(), len(h)))
+    return found[0] if found else URL
 
 
 def read_page():
@@ -336,6 +349,11 @@ def read_page():
                 print("No 'participants' text after 20 s.")
             page.wait_for_timeout(1000)
             text = page.inner_text("body")
+            try:                                   # every link on the page: each event's own page, if it has one
+                LINKS[:] = page.eval_on_selector_all(
+                    "a[href]", "els => els.map(e => [(e.innerText || '').slice(0, 300), e.href])")
+            except Exception:  # noqa: BLE001
+                LINKS[:] = []
             global LAST_TITLE
             LAST_TITLE = page.title()
             return text
@@ -364,6 +382,9 @@ def main():
         W.health_report("sunset", False, "no events found on the page")
         sys.exit(2)
     W.health_report("sunset", True)
+    for t, e in events.items():
+        e["url"] = event_link(t)
+    print(f"Own event links found: {sum(1 for e in events.values() if e['url'] != URL)} of {len(events)}")
 
     old = load_old()
     out = []
@@ -392,7 +413,7 @@ def main():
         print(message)
         # The new list is saved only AFTER Telegram took the alerts: if sending fails, the next run tries again.
         for label, text, day, kind in alert_items(events, old):
-            mid = send_alert(label, text)
+            mid = send_alert(label, text, (events.get(label) or {}).get("url"))
             if not mid:
                 save_sent(sent)
                 set_output("changed", "false")
