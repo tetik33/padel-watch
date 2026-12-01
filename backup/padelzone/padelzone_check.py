@@ -60,7 +60,12 @@ LOCATIONS = [
      84958, [116220, 116221, 116222, 116223, 116224]),
     ("Padelzone Floridsdorf", "1210", "https://www.eversports.at/sb/padelzone-wien-or-floridsdorf-powered-by-cupra",
      78472, [99442, 99443, 99444, 99445]),       # indoor 1-4 (98662-98665 = outdoor 1-3 + single, left out)
+    ("Smash Leopoldau", "1210", "https://www.eversports.at/sb/smash-leopoldau", None, None),   # found automatically
 ]
+# New venues whose Eversports numbers are not known yet: the script finds the facility on the booking page and
+# the courts from their bookings, and remembers them (padelzone_state.json). A court without any booking in
+# the week is counted as free. Days before the opening are not checked.
+AUTO = {"https://www.eversports.at/sb/smash-leopoldau": {"courts": 4, "opens": "2026-12-14"}}
 FAR_LOCATIONS = [  # farther away: listed at the end, never start an urgent message on their own
     ("Padelzone Wienerberg", "1100", "https://www.eversports.at/sb/padelzone-wien-or-candc-wienerberg",
      77636, [90282, 90283]),                                   # 91073 = single court
@@ -198,12 +203,12 @@ def booked_week(session, facility, courts, start_date, every_court=False):
     return booked, seen
 
 
-def booked_slots(session, facility, courts, start_date, days=DAYS_AHEAD):
+def booked_slots(session, facility, courts, start_date, days=DAYS_AHEAD, every_court=False):
     """{(date_iso, court): [(start, end), ...]} of the BOOKED times for all days asked.
     Eversports answers one week per request, so longer ranges are read week by week."""
     booked, seen, offset = {}, set(), 0
     while offset < days:
-        week, week_seen = booked_week(session, facility, courts, start_date + dt.timedelta(days=offset))
+        week, week_seen = booked_week(session, facility, courts, start_date + dt.timedelta(days=offset), every_court)
         booked.update(week)
         seen |= week_seen
         offset += 7
@@ -231,6 +236,59 @@ def free_starts(booked, courts, days, starts, now, close=1440):
     return out
 
 
+FACILITY_PATTERNS = [r'"facilityId"\s*:\s*"?(\d+)', r'facilityId=(\d+)', r'"facility"\s*:\s*\{\s*"id"\s*:\s*"?(\d+)',
+                     r'data-facility-id="(\d+)"', r'facility[_-]?id["\']?\s*[:=]\s*["\']?(\d+)']
+
+
+def auto_venue(session, url):
+    """(facility, known court ids) of a new venue: the facility from its booking page (once), remembered."""
+    state = load_state()
+    saved = (state.get("venues") or {}).get(url) or {}
+    facility = saved.get("facility")
+    if not facility:
+        r = session.get(url, timeout=20)
+        for pat in FACILITY_PATTERNS:
+            m = re.search(pat, r.text or "")
+            if m:
+                facility = int(m.group(1))
+                break
+        if not facility:
+            raise RuntimeError("facility number not found on the booking page")
+        state.setdefault("venues", {})[url] = {"facility": facility, "courts": []}
+        save_state(state)
+        print(f"  new venue: facility {facility}")
+    return facility, list(saved.get("courts") or [])
+
+
+def remember_courts(url, courts):
+    state = load_state()
+    v = state.setdefault("venues", {}).setdefault(url, {})
+    if sorted(v.get("courts") or []) != sorted(courts):
+        v["courts"] = sorted(courts)
+        save_state(state)
+
+
+def venue(session, i):
+    """(facility, courts to check) of location i; for a new venue the known courts plus placeholders for the
+    courts not seen yet (no booking at all = free)."""
+    far, name, plz, url, facility, courts = ALL[i]
+    if url not in AUTO:
+        return facility, courts
+    facility, known = auto_venue(session, url)
+    return facility, known
+
+
+def scan_auto(session, i, days, starts, now, span):
+    far, name, plz, url, _, _ = ALL[i]
+    facility, known = venue(session, i)
+    booked = booked_slots(session, facility, known, now.date(), span, every_court=True)
+    ids = sorted(set(known) | {c for k in booked if k != "_seen" for c in [k[1]]})
+    remember_courts(url, ids)
+    courts = ids + [f"?{n}" for n in range(AUTO[url]["courts"] - len(ids))]
+    opens = dt.date.fromisoformat(AUTO[url]["opens"])
+    return free_starts(booked, courts, [d for d in days if d >= opens], starts, now, to_min(CLOSES.get(facility, "24:00")))
+
+
 def scan(days, starts, now, session=None):
     """[(index, free_starts or None, error or None)] for all locations."""
     session = session or make_session()
@@ -239,6 +297,9 @@ def scan(days, starts, now, session=None):
         print(f"Checking {name}...")
         try:
             span = (max(days) - now.date()).days + 1 if days else 1
+            if url in AUTO:
+                results.append((i, scan_auto(session, i, days, starts, now, span), None))
+                continue
             results.append((i, free_starts(booked_slots(session, facility, courts, now.date(), span), courts, days, starts, now,
                                                 to_min(CLOSES.get(facility, "24:00"))), None))
         except Exception as exc:  # noqa: BLE001
@@ -273,6 +334,8 @@ def new_courts(state=None):
     """Lines about courts with bookings that the script does not check yet (each court id is reported once)."""
     out, known = [], set((state or {}).get("new_courts", []))
     for i, (far, name, plz, url, facility, courts) in enumerate(ALL):
+        if url in AUTO:
+            continue                                   # a new venue takes all its courts by itself
         ids = sorted(c for c in OTHER.get(facility, {}) if c not in LEFT_OUT.get(facility, set()) and c not in courts)
         fresh = [c for c in ids if f"{facility}:{c}" not in known]
         if fresh:
@@ -651,7 +714,13 @@ def day_report(arg, now=None, session=None):
         print(f"Checking {name}...")
         lines.append(bold(link(short_name(i), url)))
         try:
-            booked, seen = booked_week(session, facility, courts, day)
+            if url in AUTO:
+                facility, courts = venue(session, i)
+                every, seen = booked_week(session, facility, courts, day, every_court=True)
+                courts = sorted(set(courts) | {c for (_, c) in every})
+                lines.append(f"<i>new venue · facility {facility} · courts seen: {len(courts)} of {AUTO[url]['courts']}"
+                             f" · opens {AUTO[url]['opens']}</i>")
+            booked, seen = booked_week(session, facility, courts, day, url in AUTO) if url in AUTO else booked_week(session, facility, courts, day)
         except Exception as exc:  # noqa: BLE001
             lines += [f"⚠️ could not check ({esc(exc)})", ""]
             continue
@@ -699,6 +768,17 @@ def load_state():
 
 
 def save_state(data):
+    try:                                  # the venues found during this run (new venues) are always kept
+        with open(STATE_FILE, encoding="utf-8") as f:
+            disk = json.load(f).get("venues") or {}
+    except (OSError, ValueError, AttributeError):
+        disk = {}
+    if disk:
+        venues = dict(disk)
+        for url, v in (data.get("venues") or {}).items():
+            venues[url] = {"facility": v.get("facility") or (disk.get(url) or {}).get("facility"),
+                           "courts": sorted(set(v.get("courts") or []) | set((disk.get(url) or {}).get("courts") or []))}
+        data["venues"] = venues
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
 
