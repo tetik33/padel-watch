@@ -31,7 +31,7 @@ class Resp:
 class Session:
     def get(self, url, headers=None, timeout=None):
         if "/sb/smash-leopoldau" in url:                          # its booking page: the facility number is in it
-            return Resp(200, {}, '<div data-x="1">{"facilityId":90001,"name":"smash"}</div>')
+            return Resp(200, {}, '<div id="calendar-title" data-facility="smash-leopoldau" data-facility-uuid="834a" data-id=\'90001\' data-sportid=\'978\'>')
         fac = int(re.search(r"facilityId=(\d+)", url).group(1))
         first = dt.date.fromisoformat(re.search(r"startDate=([\d-]+)", url).group(1))
         CALLS.append((fac, first))

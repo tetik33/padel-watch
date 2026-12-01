@@ -48,6 +48,9 @@ def fake_tg(method, **p):
         return {"result": {"message_thread_id": 600 + len([c for c in calls if c[0] == "createForumTopic"])}}
     return {"result": {"message_id": 99}}
 L.tg = fake_tg
+DISP = []
+L.dispatch = lambda mode, workflow=None, note=None: DISP.append((mode, workflow or L.WORKFLOW))
+L.community_show = lambda mid, which: DISP.append(("community", which)) if False else None
 L.commit_files = lambda msg, add=(), remove=(): commits.append(list(add))
 status = []
 L.update_status = lambda force=False, create=False: status.append(create)
@@ -66,6 +69,7 @@ check(json.load(open("state/sunset_messages.json")) == [] and json.load(open("st
       "the lists of old messages are emptied")
 check(True in status, "pinned messages made again")
 check(any("Fresh start done" in p.get("text", "") for m, p in calls if m == "sendMessage"), "says it is done")
+check(sorted(w for _, w in DISP) == ["free_courts.yml", "tournaments.yml"], "after the fresh start: Plan and tournaments started once")
 
 # ---- version check
 os.makedirs("backup/whatsapp_server", exist_ok=True); os.makedirs("backup/padelzone", exist_ok=True)
