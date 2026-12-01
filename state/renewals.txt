@@ -1,5 +1,5 @@
 {
  "github_token": "2028-11-26",
- "whatsapp": "2026-11-28",
+ "whatsapp": "2026-12-01",
  "wispbyte": "2026-12-01"
 }
