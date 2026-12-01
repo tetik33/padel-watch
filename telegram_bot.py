@@ -108,9 +108,9 @@ COMMANDS = {
 }
 
 def keyboard():
-    flag = read_flag()
-    second = "🛑 Stop urgent check" if flag else "🚨 Urgent padel"
-    rows = [["🗓 Plan next week", second],
+    # always the same buttons: the bottom buttons are not sent again when the urgent search starts or stops,
+    # so a "Stop" here would stay after the search ended. Stop is on the live board in the Urgent topic.
+    rows = [["🗓 Plan next week", "🚨 Urgent padel"],
             ["📱 WhatsApp summary", "🎾 Community events"],
             ["🏆 Tournaments", "🔕 Mute"]]
     return json.dumps({
@@ -164,7 +164,7 @@ def quick_start(opts):
     if flag and flag["opts"] == opts:
         return f"🚨 The urgent search already runs with these settings ({html.escape(opts_text(opts))})."
     set_urgent(True, opts)
-    dispatch("urgent")
+    dispatch("urgent", note=start_progress("urgent_check"))
     ends = vienna(dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=URGENT_MAX_HOURS))
     return (f"🚨 Searching <b>{html.escape(opts_text(opts))}</b>, until {ends:%a %H:%M}.\n"
             "The live board follows in a few minutes; a short message comes for every NEW free court.")
@@ -270,7 +270,7 @@ def wiz_start(st, first, last):
         say(f"🚨 Urgent mode is already on with these settings ({opts_text(opts)}).", topic="urgent", slot="urgent_info")
         return False
     set_urgent(True, opts)
-    dispatch("urgent")
+    dispatch("urgent", note=start_progress("urgent_check"))
     today = dt.datetime.now(ZoneInfo("Europe/Vienna")).date()
     n_days = sum(1 for i in range(st["days"]) if st["mask"][(today + dt.timedelta(days=i)).weekday()] == "1")
     minutes = n_days * (4 if st["main"] else 8) * 2.8 / 60
@@ -488,8 +488,14 @@ def show_keys():
 
 RESET_TEXT = ("🧹 <b>FRESH START?</b>\n"
               "All 5 topics are deleted with every message in them, then made again, empty. "
-              "The pinned messages come back, the checks go on as before. Your settings stay.\n"
+              "The pinned messages come back, the checks go on as before. Your settings stay, and events "
+              "you already know are not sent again.\n"
               "<i>This cannot be undone.</i>")
+
+
+OLD_MESSAGE_LISTS = [("state/sunset_messages.json", "[]"), ("state/community_messages.json", "[]"),
+                     ("state/tournaments_sent.json", "[]"), ("state/last_tournaments.json", "{}"),
+                     ("state/urgent_board.json", "{}"), ("state/progress.json", "{}"), ("state/stray_topics.json", "{}")]
 
 
 def fresh_start():
@@ -503,9 +509,15 @@ def fresh_start():
     for f in (str(W.TOPICS_FILE), PINNED_FILE, str(W.LAST_FILE)):
         with open(f, "w", encoding="utf-8") as fh:
             fh.write("{}\n")
+    # the lists of old messages (all gone with the topics) are emptied too; what the checks know about the
+    # events stays, so known events do not come again as new alerts
+    for f, empty in OLD_MESSAGE_LISTS:
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(empty + "\n")
     LAST_DIRTY.clear()
     ensure_topics()                                       # new topics, saved to GitHub
-    commit_files("Fresh start", add=[PINNED_FILE, str(W.LAST_FILE)])
+    commit_files("Fresh start", add=[PINNED_FILE, str(W.LAST_FILE)] + [f for f, _ in OLD_MESSAGE_LISTS])
     show_keys()
     say("🧹 Fresh start done. Everything new appears in these topics from now on.\n\n" + HELP, topic="status", slot="help")
     update_status(force=True, create=True)
@@ -699,6 +711,8 @@ def saved_json(path):
 
 def community_show(mid, which):
     """Shows the community events list in the message whose button was pressed (Live alerts)."""
+    if mid:                                       # ⏳ the pressed message shows that the list is being read
+        W.edit(mid, "⏳ <b>COMMUNITY EVENTS</b>\n✅ got it · reading 🟩 Sun Set · 🟧 PadelBlast · 🟪 Zii · 🟦 Meetup …")
     now = dt.datetime.now(ZoneInfo("Europe/Vienna"))
     today = now.date()
     events = CL.from_sunset(saved_json("state/sunset_details.json"), today) + \
@@ -719,6 +733,75 @@ def community_show(mid, which):
 
 def say_html(text, topic="status", slot=None):
     return say(text, topic=topic, html_mode=True, slot=slot)
+
+
+# ---- ⏳ waiting messages: what happens after a button tap ------------------------------------------
+PROGRESS_FILE = "state/progress.json"
+PROGRESS_KINDS = {   # kind: (title, topic, workflow, minutes until "looks stuck", what it usually takes)
+    "check": ("PLAN NEXT WEEK", "week", WORKFLOW, 8, "usually about 3 minutes"),
+    "padel_events": ("TOURNAMENTS", "tournaments", EVENTS_WORKFLOW, 6, "usually about 2 minutes"),
+    "urgent_check": ("URGENT SEARCH", "urgent", WORKFLOW, 10, "the live board follows in a few minutes"),
+}
+
+
+def start_progress(kind):
+    """Sends the waiting message and remembers it. Returns 'message id|tap time' for the check (NOTE_ID)."""
+    title, topic, workflow, _, typical = PROGRESS_KINDS[kind]
+    now = dt.datetime.now(dt.timezone.utc)
+    mid = W.send(W.progress_text(title, f"{vienna(now):%H:%M}", typical=typical), topic)
+    if not mid:
+        return None
+    data = _json_read(PROGRESS_FILE) or {}
+    items = data.get("items", [])
+    items.append({"mid": mid, "kind": kind, "since": now.isoformat(timespec="seconds")})
+    _json_write(PROGRESS_FILE, {"items": items[-10:]})
+    LAST_DIRTY.append(1)
+    return f"{mid}|{vienna(now):%H:%M}"
+
+
+def check_progress(now=None):
+    """Waiting messages whose check failed or hangs: '❌ did not work' / '⚠️ looks stuck' with 🔄 Try again."""
+    data = _json_read(PROGRESS_FILE) or {}
+    items = data.get("items", [])
+    if not items:
+        return
+    now = now or dt.datetime.now(dt.timezone.utc)
+    keep_items, runs_of = [], {}
+    for it in items:
+        kind = it.get("kind")
+        if kind not in PROGRESS_KINDS:
+            continue
+        title, _, workflow, limit, _ = PROGRESS_KINDS[kind]
+        since = dt.datetime.fromisoformat(it["since"])
+        age = (now - since).total_seconds() / 60
+        if age > 120:
+            continue                                         # far too old: forget it
+        try:
+            if workflow not in runs_of:
+                runs_of[workflow] = gh(f"actions/workflows/{workflow}/runs?per_page=6").get("workflow_runs", [])
+        except Exception:  # noqa: BLE001
+            keep_items.append(it)
+            continue
+        mine = [r for r in runs_of[workflow] if r.get("created_at") and r.get("event") == "workflow_dispatch"
+                and dt.datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")) >= since - dt.timedelta(seconds=60)]
+        done = [r for r in mine if r.get("status") == "completed"]
+        busy = [r for r in mine if r.get("status") != "completed"]
+        retry = [[("🔄 Try again", f"pg:{kind}"), ("📌 Status", "pg:status")]]
+        if done and not busy:
+            if done[0].get("conclusion") == "success":
+                W.delete(it["mid"])                         # the check deletes it too: just to be sure
+            else:
+                W.edit(it["mid"], f"❌ <b>{title} · did not work</b>\nthe check stopped with an error\n"
+                                  "<i>It is in the problems message; tap 🔄 to try again.</i>", buttons=retry)
+            continue
+        if age >= limit and not it.get("stuck"):
+            W.edit(it["mid"], f"⚠️ <b>{title} · looks stuck</b>\nno answer since {vienna(since):%H:%M}"
+                              + (" · the check is still waiting to start" if not busy or all(r.get("status") == "queued" for r in busy) else "")
+                              + "\n<i>GitHub may be busy. Tap 🔄 to try again, or see Status.</i>", buttons=retry)
+            it["stuck"] = True
+        keep_items.append(it)
+    if _json_write(PROGRESS_FILE, {"items": keep_items}):
+        LAST_DIRTY.append(1)
 
 def meetup_fetch(timeout=15):
     try:
@@ -989,7 +1072,7 @@ BOARD_FILE = "state/urgent_board.json"
 
 def finish_board(reason):
     """The urgent search ended: the live board says so, the 'new court' messages are removed."""
-    st = _json_read(BOARD_FILE)
+    st = saved_json(BOARD_FILE) or _json_read(BOARD_FILE)     # the newest board (a check may have just posted it)
     if st.get("board"):                    # the board goes away (only the newest urgent message stays)
         W.retire(st["board"], st.get("board_sent"), f"🚨 <b>URGENT · PADELDOME &amp; MORE</b>\n{html.escape(reason)}")
     for p in st.get("pings", []):
@@ -1030,6 +1113,18 @@ def read_commands(wait=0):
             if data[:2] == "c:" and data[2:] in ("all", "ss", "pb", "zii", "mu"):   # 🎾 Community events
                 CLIST.append((mid, data[2:]))
                 cmds.append("clist")
+                continue
+            if data.startswith("pg:"):                 # 🔄 Try again / 📌 Status on a waiting message
+                kind = data[3:]
+                if kind == "status":
+                    cmds.append("status")
+                elif kind in PROGRESS_KINDS:
+                    if mid:
+                        W.delete(mid)
+                    cmds.append(kind)
+                continue
+            if data == "t:list":                       # 🔄 Refresh under the tournaments list
+                cmds.append("padel_events")
                 continue
             if data.startswith("w:"):                  # buttons of the week overview
                 cmds.append("check" if data == "w:check" else "quick:" + data[2:])
@@ -1881,8 +1976,7 @@ def process(cmds, other):
     for cmd in dict.fromkeys(cmds):
         try:
             if cmd == "check":
-                note = say("🔎 Checking all clubs… about 3 minutes.", topic="week")
-                dispatch("report", note=note)
+                dispatch("report", note=start_progress("check"))
             elif cmd == "urgent":
                 wiz_send_first()
             elif cmd.startswith("quick:") and cmd[6:] in PRESETS:
@@ -1917,6 +2011,7 @@ def process(cmds, other):
                 if not wa_configured():
                     say("⚪ WhatsApp bridge is not connected (secrets WISPBYTE_URL / WISPBYTE_KEY missing).", topic="alerts", slot="whatsapp")
                 else:
+                    wait = W.send("⏳ <b>WHATSAPP SUMMARY</b>\n✅ got it · 📡 asking the WhatsApp server…", "alerts")
                     try:
                         data = wa_get("/summary")
                         if not data:
@@ -1929,9 +2024,16 @@ def process(cmds, other):
                     except Exception as exc:
                         print(f"WARNING: WhatsApp summary failed ({type(exc).__name__}).")
                         say("❌ Could not reach the WhatsApp server (offline, or the key does not match).", topic="alerts", slot="whatsapp")
+                    finally:
+                        if wait:
+                            W.delete(wait)
             elif cmd == "padel_events":
-                note = say("🏆 Reading the Padel-Austria tournaments…", topic="tournaments")
-                dispatch("report", EVENTS_WORKFLOW, note=note)
+                dispatch("report", EVENTS_WORKFLOW, note=start_progress("padel_events"))
+            elif cmd == "urgent_check":                     # 🔄 Try again on the urgent waiting message
+                if urgent_since():
+                    dispatch("urgent", note=start_progress("urgent_check"))
+                else:
+                    say("🛑 The urgent search is off.", topic="urgent", slot="urgent_info")
             elif cmd == "status":
                 update_status(force=True, create=True)
                 say("📌 Status updated.", topic="status", slot="ephemeral")
@@ -1949,7 +2051,8 @@ def process(cmds, other):
                     set_urgent(False)
                     say("🛑 Urgent search stopped.", topic="urgent", slot="urgent_info")
                 else:
-                    say("The urgent search was not running.", topic="urgent", slot="urgent_info")
+                    finish_board("🛑 Urgent search stopped.")     # a board left over from a check that was still running
+                    say("🛑 The urgent search is off.", topic="urgent", slot="urgent_info")
         except Exception as exc:
             print(f"ERROR: could not handle '{cmd}' ({type(exc).__name__}).")
             W.annotate(f"Telegram bot · {cmd}", exc)
@@ -2004,12 +2107,16 @@ def process(cmds, other):
         W.delete(EPHEMERAL.pop())
     # the help text goes after 10 minutes (the buttons stay: they belong to the one-line message of show_keys),
     # "✅ Noted …" and error notes after 15 minutes
-    if W.expire_last({"help": HELP_MINUTES, "renew": 15, "error": 15}):
+    try:
+        check_progress()
+    except Exception as exc:  # noqa: BLE001
+        print(f"WARNING: could not check the waiting messages ({type(exc).__name__}).")
+    if W.expire_last({"help": HELP_MINUTES, "renew": 15, "error": 15, "urgent_info": 15}):
         LAST_DIRTY.append(1)
     if LAST_DIRTY:
         LAST_DIRTY.clear()
         try:
-            commit_files("Newest answers", add=[str(W.LAST_FILE)] + ([STRAY_FILE] if os.path.exists(STRAY_FILE) else []))
+            commit_files("Newest answers", add=[str(W.LAST_FILE)] + [f for f in (STRAY_FILE, PROGRESS_FILE) if os.path.exists(f)])
         except Exception as exc:  # noqa: BLE001
             print(f"WARNING: could not save the newest answers ({type(exc).__name__}).")
     return failed

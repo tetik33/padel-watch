@@ -182,6 +182,70 @@ TOPIC_NAMES = {"alerts": "Live alerts", "week": "Plan my week", "urgent": "Urgen
 VERSIONS_FILE = pathlib.Path("versions.txt")    # "<stamp> <path>" per code file, written with every update
 
 
+try:
+    from zoneinfo import ZoneInfo as _ZI
+    VIENNA = _ZI("Europe/Vienna")
+except Exception:  # noqa: BLE001
+    VIENNA = dt.timezone(dt.timedelta(hours=1))
+
+
+def bar(done, total, slots=8):
+    """🟩🟩🟩⬜⬜⬜⬜⬜"""
+    k = 0 if not total else max(0, min(slots, round(done / total * slots)))
+    return "🟩" * k + "⬜" * (slots - k)
+
+
+def progress_text(title, tapped, started=False, done=None, total=None, unit="", detail="", typical=""):
+    """⏳ PLAN NEXT WEEK · tapped 14:40 / ✅ got it · 🚀 starting the check… / 🔎 clubs 3 of 8 🟩🟩🟩⬜⬜⬜⬜⬜"""
+    lines = [f"⏳ <b>{title}</b>" + (f" · tapped {tapped}" if tapped else ""),
+             "✅ got it · " + ("✅ check started" if started else "🚀 starting the check…")]
+    if done is not None and total:
+        lines.append(f"🔎 {unit} <b>{done} of {total}</b>  {bar(done, total)}")
+    if detail:
+        lines.append(f"<i>{detail}</i>")
+    elif typical and not started:
+        lines.append(f"<i>{typical}</i>")
+    return "\n".join(lines)
+
+
+class Progress:
+    """The waiting message the bot sent for a button tap (NOTE_ID = 'message id|tap time'): edited while a check
+    runs, deleted when the answer is there, '❌ did not work' with 🔄 Try again when the check failed."""
+
+    def __init__(self, title, retry, typical=""):
+        raw = os.environ.get("NOTE_ID", "").strip()
+        mid, _, tapped = raw.partition("|")
+        self.mid = int(mid) if mid.isdigit() else None
+        self.title, self.retry, self.tapped, self.typical = title, retry, tapped, typical
+        self.last = 0.0
+
+    def step(self, done, total, unit, detail="", force=False):
+        if not self.mid:
+            return
+        import time as _t
+        if not force and _t.time() - self.last < 8:      # at most every 8 seconds
+            return
+        self.last = _t.time()
+        edit(self.mid, progress_text(self.title, self.tapped, True, done, total, unit, detail))
+
+    def finish(self):
+        if self.mid:
+            delete(self.mid)
+
+    def fail(self, why=""):
+        if self.mid:
+            edit(self.mid, f"❌ <b>{self.title} · did not work</b>\n"
+                           f"the check stopped with an error at {dt.datetime.now(VIENNA):%H:%M}"
+                           + (f" ({html_escape(why[:60])})" if why else "") +
+                 "\n<i>It is in the problems message; tap 🔄 to try again.</i>",
+                 buttons=[[("🔄 Try again", f"pg:{self.retry}")]])
+
+
+def html_escape(text):
+    import html as _h
+    return _h.escape(str(text))
+
+
 def euro(text):
     """'30€', '€ 23,00', '20 €', '€10.50' -> '30 €', '23 €', '20 €', '10.50 €'; 0 -> 'free'; nothing found -> ''."""
     m = re.search(r"(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR\b))", str(text or ""), re.I)

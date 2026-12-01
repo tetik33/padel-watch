@@ -50,6 +50,9 @@ Topics off (`[telegram] topics = false`, or Threaded Mode off): everything stays
   (silently) at every check with the current number of players.
 - the **help** text after /start shrinks to one line after 10 minutes (`[bot] help_minutes`). It is never deleted:
   the bottom buttons belong to it. No other message carries the buttons, so removing old answers never hides them.
+- **⏳ after a button tap** a waiting message shows what happens (got it · check started · clubs 3 of 8 🟩🟩🟩⬜…),
+  and disappears when the answer is there. No progress for a while: "⚠️ looks stuck"; an error: "❌ did not work",
+  both with 🔄 Try again.
 - **renewals** always has ✅ WhatsApp opened and ✅ Logged in to Wispbyte: press them right after doing it (+14 days).
 - **renewals** – what must be renewed when (GitHub token, Wispbyte login, WhatsApp on the spare phone),
   with links. Press ✅ after renewing; reminders come at 09:00 and disappear when you press ✅.

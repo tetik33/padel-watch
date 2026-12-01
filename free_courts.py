@@ -101,6 +101,21 @@ def urgent_words():
         return []
 
 
+def still_urgent():
+    """Is the urgent search still on right now? (It may have been stopped while this check was reading the
+    clubs: then no board is posted, otherwise a board would come back after 🛑 Stop.)"""
+    import subprocess
+    try:
+        branch = os.environ.get("GITHUB_REF_NAME", "main")
+        subprocess.run(["git", "fetch", "-q", "origin", branch], check=True, timeout=60, capture_output=True)
+        text = subprocess.run(["git", "show", f"FETCH_HEAD:{URGENT_FLAG.as_posix()}"], check=True, timeout=30,
+                              capture_output=True, text=True).stdout
+    except Exception:  # noqa: BLE001
+        return True                       # cannot tell: carry on as before
+    words = text.split()
+    return bool(words) and words[0].lower() == "on" and words[1:2] == urgent_words()[1:2]
+
+
 def urgent_opts():
     """Filters stored in urgent.txt after the start time: 'evenings' and/or 'main'."""
     return {w for w in urgent_words() if w in ("evenings", "main")}
@@ -1263,7 +1278,7 @@ def run_all(page, today=None, now=None):
     first_run, old = load_state()
     if urgent and not targets:
         print("Urgent mode: none of the next days matches the chosen weekdays, nothing to check.")
-        if first_run:
+        if first_run and still_urgent():
             update_board({}, {}, set(), now, [], True)
         save_state({})
         return
@@ -1273,7 +1288,12 @@ def run_all(page, today=None, now=None):
 
     scan = LOCATIONS if (urgent and "main" in urgent_opts()) else LOCATIONS + FAR_LOCATIONS
     dead, site_down = 0, False       # locations that did not answer at all
-    for loc, loc_name in scan:
+    PROGRESS.step(0, len(scan), "clubs", force=True)
+    done_names = []
+    for n_loc, (loc, loc_name) in enumerate(scan):
+        if done_names:
+            PROGRESS.step(n_loc, len(scan), "clubs", " · ".join(f"{x} ✓" for x in done_names[-3:]) + f" · {club(loc)} …")
+        done_names.append(club(loc))
         free, names = {}, {}
         seen_dates, seen_slots = set(), set()
         stats = {}
@@ -1365,11 +1385,17 @@ def run_all(page, today=None, now=None):
     new = {k: v for k, v in current.items() if k not in old}
     print("Matching windows now:", len(current), "| new:", len(new))
 
-    if urgent:
+    if urgent and not still_urgent():
+        print("The urgent search was stopped while this check ran: no board.")
+    elif urgent:
         update_board(current, report, set(new), now, targets, first_run)
     else:
         send_overview(current, report, now)
     save_state(current)
+
+
+PROGRESS = W.Progress("URGENT SEARCH" if os.environ.get("MODE", "").strip().lower() == "urgent" else "PLAN NEXT WEEK",
+                      "urgent_check" if os.environ.get("MODE", "").strip().lower() == "urgent" else "check")
 
 
 def main():
@@ -1388,14 +1414,20 @@ def main():
         )
         try:
             run_all(page)
+        except SystemExit as exc:
+            if exc.code not in (0, None):
+                PROGRESS.fail("the check stopped")
+            else:
+                PROGRESS.finish()
+            raise
         except Exception as exc:  # noqa: BLE001
             W.health_report("courts", False, f"{type(exc).__name__}: {str(exc)[:80]}", threshold=health_threshold())
+            PROGRESS.fail(type(exc).__name__)
             raise
+        else:
+            PROGRESS.finish()                  # the answer is there: the waiting message goes
         finally:
             browser.close()
-            note = os.environ.get("NOTE_ID", "").strip()
-            if note.isdigit():
-                W.delete(int(note))
 
 
 if __name__ == "__main__":

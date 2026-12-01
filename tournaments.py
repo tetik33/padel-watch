@@ -240,6 +240,7 @@ def fetch_all(page):
             links = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.href, e.innerText])")
             got = parse_cards(text, links)
         print(f"Page {n}: {len(got)} events")
+        PROGRESS.step(None, None, "", f"🔎 page {n} read · {len(cards) + len(got)} tournaments so far", force=n == 1)
         if not got:
             if n == 1:
                 debug_dump(page, text)
@@ -247,6 +248,9 @@ def fetch_all(page):
         cards += got
         time.sleep(1)
     return cards
+
+
+PROGRESS = W.Progress("TOURNAMENTS", "padel_events")
 
 
 def load_state():
@@ -269,91 +273,95 @@ def save_state(cards):
     STATE.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
-def spots_icon(free):
-    return "🟢" if free >= 5 else ("🟡" if free >= 2 else "🔴")
+e = html.escape
+RULES = (f"<i>🔎 your rules: {e(', '.join(sorted(STATES)))} · {e(', '.join(sorted(LEVELS)))} · "
+         f"{e(', '.join(sorted(KINDS)))} · Mon–Fri from {EVENING_FROM // 60:02d}:{EVENING_FROM % 60:02d}, "
+         f"weekends and holidays any time</i>")
+WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
-def event_block(c, mark=""):
-    """One tournament as a quote block (4 lines). Title and location both open this tournament."""
-    free = c["cap"] - c["taken"]
-    spots = f"{free} spot free" if free == 1 else f"{free} spots free"
-    wait = f"⏳ waiting list: {c['wait']}" if c["wait"] else "⏳ no waiting list"
-    return "\n".join([
-        BQ_ON + f"{spots_icon(free)} {mark}{bold('⏰ ' + c['time'])}",
-        f"🏆 {IT_ON}{link(c['title'], c['url'])}{IT_OFF}",
-        f"📍 {bold(link(c['venue'], c['url']))} · {c['kind']}",
-        f"👥 {bold(str(c['taken']) + '/' + str(c['cap']))} · {spots} · {wait}" + BQ_OFF,
-    ])
+def a(url, text):
+    return f'<a href="{e(url or URL)}">{e(text)}</a>'
 
 
-def day_groups(cards, mark=""):
-    """List of strings, one per day: bold date line + one quote block per tournament."""
-    out, current, buf = [], None, []
+def people(c):
+    """The numbers as the site writes them: '15 / 16 players · waiting list 1' (+ '🔴 full')."""
+    out = f"{c['taken']} / {c['cap']} players"
+    if c.get("wait"):
+        out += f" · waiting list {c['wait']}"
+    return out + (" · 🔴 full" if c["taken"] >= c["cap"] else "")
 
-    def flush():
-        if buf:
-            out.append("\n".join(buf))
 
-    for c in sorted(cards, key=lambda x: (x["date"], x["time"])):
-        if c["date"] != current:
-            flush()
-            current = c["date"]
-            d = dt.date.fromisoformat(current)
-            tag = ""
+def time_text(c):
+    return e(c.get("time", "").replace("-", "–"))
+
+
+def alert_text(c, kind):
+    """One tournament, same look as the other event alerts."""
+    d = dt.date.fromisoformat(c["date"])
+    head = "NEW TOURNAMENT" if kind == "new" else "SPOT FREE"
+    lines = [f"🏆 <b>PADEL-AUSTRIA · {head}</b>", f"<b>{a(c['url'], c['title'])}</b>",
+             f"📅 {WD[d.weekday()]} {d:%d.%m}" + (f" · <b>{time_text(c)}</b>" if c.get("time") else "")]
+    if c.get("venue"):
+        lines.append(f"📍 {a(c['url'], c['venue'])}")
+    lines += [f"👥 {people(c)}", f"🎯 <i>{e(c['level'])} · {e(c['kind'])}</i>", "", RULES]
+    return "\n".join(lines)
+
+
+def entry(c):
+    """One tournament in the list: 🏆 time · title / 👥 / 📍 / 🎯"""
+    lines = ["🏆 " + (f"<b>{time_text(c)}</b> · " if c.get("time") else "") + a(c["url"], c["title"]),
+             f"👥 {people(c)}"]
+    if c.get("venue"):
+        lines.append(f"📍 {a(c['url'], c['venue'])}")
+    lines.append(f"🎯 <i>{e(c['level'])} · {e(c['kind'])}</i>")
+    return "\n".join(lines)
+
+
+MAX_MESSAGE = 3600      # Telegram allows 4096 characters; long lists are sent in several messages
+
+
+def list_messages(good, total, now):
+    """🏆 TOURNAMENTS · OPEN FOR YOU: one 📅 header per day, then the tournaments. -> [message texts]"""
+    head = [f"🏆 <b>TOURNAMENTS · OPEN FOR YOU</b>",
+            f"<i>{len(good)} of {total} {e(', '.join(sorted(STATES)))} tournaments match your rules · "
+            f"checked {now:%H:%M}</i>"]
+    blocks, last = [], None
+    for c in sorted(good, key=lambda x: (x["date"], x["time"])):
+        part = ""
+        if c["date"] != last:
+            d = dt.date.fromisoformat(c["date"])
             hol = holiday_name(d)
-            if hol:
-                tag = f"  ·  🎉 {hol}"
-            elif d.weekday() >= 5:
-                tag = "  ·  🌴 weekend"
-            buf = [bold(f"📅 {WEEKDAY_NAMES[d.weekday()]} {d:%d-%m-%Y}") + tag]
-        buf.append(event_block(c, mark))
-    flush()
-    return out
-
-
-MAX_MESSAGE = 3300      # Telegram allows 4096 characters; long lists are sent in several messages
-
-
-def pack(units):
-    """Join units with blank lines into messages that are not too long."""
-    messages, cur = [], ""
-    for u in units:
-        if cur and len(cur) + 2 + len(u) > MAX_MESSAGE:
-            messages.append(cur)
-            cur = u
-        else:
-            cur = f"{cur}\n\n{u}" if cur else u
-    if cur:
-        messages.append(cur)
-    return messages
+            tag = f"  <i>🎉 {e(hol)}</i>" if hol else ("  <i>🌴 weekend</i>" if d.weekday() >= 5 else "")
+            part = f"\n📅 <b><u>{WD[d.weekday()]} {d:%d.%m}</u></b>{tag}\n"
+            last = c["date"]
+        blocks.append((part or "\n") + entry(c))
+    if not good:
+        blocks = ["\n⚪️ <i>no tournament matches your rules right now</i>"]
+    msgs, cur = [], "\n".join(head)
+    for b in blocks + ["\n" + RULES]:
+        if len(cur) + len(b) > MAX_MESSAGE:
+            msgs.append(cur)
+            cur = "🏆 <i>(continued)</i>"
+        cur += "\n" + b
+    msgs.append(cur)
+    return msgs
 
 
 def build(cards, old, forced, now):
-    """cards: all Wien / Starter / Offener Bewerb tournaments. Returns (title, [messages]) or None."""
+    """cards: all tournaments of your region / level / type.
+    Returns {"alerts": [(key, text, url)], "list": [texts] or None}."""
     good = [c for c in cards if wanted(c)]
     first = old is None
-    new = [c for c in good if not first and key_of(c) not in old]
-    opened = [c for c in good if not first and key_of(c) in old and not old[key_of(c)]]
-    if not (first or forced or new or opened):
-        return None
-    units = [f"🕒 Execution time of the agent: {now:%d.%m.%Y %H:%M}",
-             "\n".join([heading("📋 CONDITIONS"), ""] + CONDITION_LINES)]
-    if new:
-        units += [heading("🆕 NEW TOURNAMENTS (OPEN)")] + day_groups(new, "🆕 ")
-    if opened:
-        units += [heading("🔓 NOW OPEN / SPOT FREE")] + day_groups(opened, "🔓 ")
-    if first or forced:
-        units.append(heading(f"🏆 ALL OPEN TOURNAMENTS ({len(good)})"))
-        units += day_groups(good) if good else ["No tournament matches right now."]
-    units.append(f"🔎 {len(cards)} Wien / Starter / Offener Bewerb tournaments read, {len(good)} match your rules")
-    if first:
-        title = "Padel-Austria tournaments watcher started"
-    elif forced and not (new or opened):
-        title = "Padel-Austria tournaments (on request)"
-    else:
-        n = len(new) + len(opened)
-        title = f"Padel-Austria: {n} open tournament" + ("s" if n > 1 else "")
-    return title, pack(units)
+    alerts = []
+    if not first:
+        for c in good:
+            k = key_of(c)
+            if k not in old:
+                alerts.append((k, alert_text(c, "new"), c["url"]))
+            elif not old[k]:
+                alerts.append((k, alert_text(c, "spot"), c["url"]))
+    return {"alerts": alerts, "list": list_messages(good, len(cards), now) if (first or forced) else None}
 
 
 def run(page=None, all_cards=None, now=None):
@@ -374,19 +382,25 @@ def run(page=None, all_cards=None, now=None):
     good = {key_of(c) for c in cards if wanted(c)}
     sent = tidy_sent(load_json(SENT, []), good, now)
     msg = build(cards, old, forced, now)
-    if msg:
-        title, parts = msg
+    for key, text, url in msg["alerts"]:             # one alert per tournament; removed when it is closed / full / over
+        mid = W.send(text, "tournaments", buttons=[[("Open booking page", url)]])
+        if not mid:
+            print("Telegram did not take the alert: the old state is kept, the next run sends it again.")
+            sys.exit(3)
+        sent.append({"mids": [mid], "keys": [key], "sent": W.now_utc().isoformat(timespec="seconds"),
+                     "label": next((c["title"] for c in cards if key_of(c) == key), "tournament")})
+        time.sleep(1)
+    if msg["list"]:
         mids = []
-        for i, part in enumerate(parts):
-            mids.append(notify(title if i == 0 else f"{title} ({i + 1}/{len(parts)})", part, URL, topic="tournaments"))
+        for i, text in enumerate(msg["list"]):
+            buttons = [[("🔄 Refresh", "t:list"), ("Open Padel-Austria", URL)]] if i == len(msg["list"]) - 1 else None
+            mids.append(W.send(text, "tournaments", buttons=buttons, silent=True))
             time.sleep(1)
-        mids = [m for m in mids if m and m is not True]
-        if forced:                                   # the list on the button replaces the previous list
-            W.keep_last("tournaments_list", mids, file="state/last_tournaments.json")
-        elif old is not None and mids:               # an alert: removed once none of its tournaments is open any more
-            keys = [k for k in good if k not in old or not old[k]]
-            if keys:
-                sent.append({"mids": mids, "keys": keys, "sent": W.now_utc().isoformat(timespec="seconds"), "label": title})
+        mids = [m for m in mids if m]
+        if not mids:
+            print("Telegram did not take the list.")
+            sys.exit(3)
+        W.keep_last("tournaments_list", mids, file="state/last_tournaments.json")   # replaces the previous list
     SENT.write_text(json.dumps(sent, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     save_state(cards)
 
@@ -428,12 +442,18 @@ def main():
             run(page)
         except Exception as exc:  # noqa: BLE001
             W.health_report("events", False, f"{type(exc).__name__}: {str(exc)[:80]}", threshold=1 if forced else 2)
+            PROGRESS.fail(type(exc).__name__)
             raise
+        except SystemExit as exc:
+            if exc.code not in (0, None):
+                PROGRESS.fail("the check stopped")
+            else:
+                PROGRESS.finish()
+            raise
+        else:
+            PROGRESS.finish()                    # the list is there: the waiting message goes
         finally:
             browser.close()
-            note = os.environ.get("NOTE_ID", "").strip()
-            if note.isdigit():                   # the bot's "Reading the tournaments…" note
-                W.delete(int(note))
 
 
 if __name__ == "__main__":
