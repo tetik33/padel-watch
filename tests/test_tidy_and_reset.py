@@ -112,6 +112,12 @@ helps = [p for m, p in calls if m == "sendMessage" and "Buttons:" in p.get("text
 check(keys and all(p.get("reply_markup") for p in keys), "the one-line message carries the buttons")
 check(helps and not any(p.get("reply_markup") for p in helps), "the help text has no buttons (so it can be deleted)")
 
+# ---- two bot runs overlap: a ✅ saved by the other run is kept
+m = L.merge_renewals({"whatsapp": "2026-11-28", "wispbyte": "2026-12-01", "reminders": {"wispbyte": [5]}},
+                     {"whatsapp": "2026-12-01", "wispbyte": "2026-11-28", "github_token": "2028-11-26", "reminders": {"whatsapp": [4]}})
+check(m["whatsapp"] == m["wispbyte"] == "2026-12-01" and m["github_token"] == "2028-11-26"
+      and m["reminders"] == {"whatsapp": [4], "wispbyte": [5]}, "the later date wins for each item")
+
 # ---- the help text goes after 10 minutes (other answers stay)
 W.LAST_FILE.write_text(json.dumps({"help": {"mids": [70], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()},
                                    "whatsapp": {"mids": [71], "sent": (W.now_utc() - dt.timedelta(hours=5)).isoformat()}}))
