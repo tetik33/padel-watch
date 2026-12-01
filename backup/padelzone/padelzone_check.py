@@ -379,8 +379,9 @@ def tg_call(method, **params):
     TOKEN, CHAT = secrets()
     if not TOKEN or not CHAT:
         return None, "not set up"
+    name = params.pop("_topic", None)
     params = {k: v for k, v in params.items() if v is not None}
-    for _ in range(2):
+    for _ in range(3):
         data = urllib.parse.urlencode({"chat_id": CHAT, **params}).encode("utf-8")
         try:
             with urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/{method}",
@@ -392,9 +393,12 @@ def tg_call(method, **params):
             except Exception:  # noqa: BLE001
                 reason = ""
             if "message_thread_id" in params and ("thread" in reason.lower() or "topic" in reason.lower()):
-                params.pop("message_thread_id")
-                TOPICS_STALE.append(1)              # the topics were made new (fresh start): read them again next time
-                continue
+                old = params.pop("message_thread_id")
+                TOPICS_STALE.append(1)              # the topics were made new (fresh start): read their numbers now
+                new = topic_id(name) if name else None
+                if new and str(new) != str(old):
+                    params["message_thread_id"] = new    # the same topic under its new number
+                continue                            # (if there is none: the normal chat)
             return None, f"{exc.code} {reason}"
         except Exception as exc:  # noqa: BLE001  (never print the URL: it contains the token)
             return None, exc.__class__.__name__
@@ -442,7 +446,7 @@ def send_telegram(text, topic=None, buttons=None, silent=False):
         print('Telegram not set up (run: python3 padelzone_check.py setup) — the message:\n\n' + text)
         return False
     res, err = tg_call("sendMessage", text=text, parse_mode="HTML", disable_web_page_preview="true",
-                       message_thread_id=topic_id(topic) if topic else None,
+                       message_thread_id=topic_id(topic) if topic else None, _topic=topic,
                        disable_notification="true" if silent else None,
                        reply_markup=keyboard(buttons) if buttons else None)
     if res:
