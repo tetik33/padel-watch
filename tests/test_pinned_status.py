@@ -71,18 +71,18 @@ data, changed = L.renewals_state(today)
 check(changed and data["whatsapp"] == data["wispbyte"] == "2026-11-23", "14-day countdowns start today")
 rt = L.renewals_text(data, today)
 print(rt)
-check(rt.index("WhatsApp login") < rt.index("Wispbyte server") < rt.index("GitHub token"), "soonest first")
-check("🔑 <a href=\"https://github.com/settings/personal-access-tokens\">GitHub token</a> — in 19 days · Sat 12.12.2026" in rt, "GitHub token line with link")
-check("⚠️" not in rt.split("GitHub token")[0], "WhatsApp/Wispbyte not marked 14 days ahead")
-check('href="https://wispbyte.com/client/servers"' in rt and "📱 WhatsApp login —" in rt and "WhatsApp login</a>" not in rt, "Wispbyte linked, WhatsApp not")
-check(rt.count("never expires") == 4 and "/o/r/settings/secrets/actions" in rt, "never-expiring items with links")
+check(rt.index("EVERY 14 DAYS") < rt.index("<b>WhatsApp</b>") < rt.index("TOKENS") < rt.index("GitHub token") < rt.index("NEVER EXPIRE"), "groups")
+check("🔑 <b><a href=\"https://github.com/settings/personal-access-tokens\">GitHub token</a></b> · Sat 12.12.2026 · in 19 days" in rt, "GitHub token line with link")
+check("⚠️" not in rt.split("GitHub token")[0] and "✅ <i>nothing due soon" in rt, "WhatsApp/Wispbyte not marked 14 days ahead")
+check('href="https://wispbyte.com/client/servers"' in rt and "📱 <b>WhatsApp</b> · Mon 07.12 · in 14 days" in rt, "one line each")
+check("/o/r/settings/secrets/actions" in rt and "Google script" in rt and "\n " not in rt, "never-expiring items with links; nothing indented")
 mk = L.renewals_markup(data, today)
 check([b["callback_data"] for r in mk["inline_keyboard"] for b in r] == ["rn:wa", "rn:wb"],
       "✅ WhatsApp and ✅ Wispbyte always there; the GitHub token only when due")
 data["whatsapp"] = "2026-11-11"                                    # due Wed 25.11. = in 2 days
 rt = L.renewals_text(data, today); mk = L.renewals_markup(data, today)
-check("📱 WhatsApp login — ⚠️ open WhatsApp on the spare phone by Wed 25.11." in rt, "WhatsApp ⚠️ 2 days before")
-check("✅ WhatsApp opened" in json.dumps(mk, ensure_ascii=False), "WhatsApp button appears")
+check("⚠️ <b>WhatsApp</b> · Wed 25.11 · in 2 days" in rt and "⚠️ <i>1 due soon" in rt, "WhatsApp ⚠️ 2 days before")
+check("✅ WhatsApp" in json.dumps(mk, ensure_ascii=False), "WhatsApp button")
 # reminder at 09:xx Vienna, once
 nine = dt.datetime(2026, 11, 23, 8, 10, tzinfo=UTC)
 notes.clear()
@@ -103,7 +103,7 @@ L.TEXTS.append("hello"); L.handle_renewals(data, NOW)
 check("await_date" in data and any("like this: 12.03.2027" in p.get("text", "") for m, p in calls), "wrong text: asks again")
 L.TEXTS.append("12.03.2027"); L.handle_renewals(data, NOW)
 check(data["github_token"] == "2027-03-12" and "await_date" not in data, "date saved")
-check("in 109 days · Fri 12.03.2027" in L.renewals_text(data, today), "renewals shows the new date")
+check("Fri 12.03.2027 · in 109 days" in L.renewals_text(data, today), "renewals shows the new date")
 check(L.parse_expiry("2027-03-12", today) == dt.date(2027, 3, 12) and L.parse_expiry("01.01.2020", today) is None, "date formats; past dates refused")
 
 # ---- 📌 problems
@@ -151,7 +151,7 @@ calls.clear(); commits.clear()
 L.update_status(force=True)
 sends = [p for m, p in calls if m == "sendMessage"]
 pins = [p["message_id"] for m, p in calls if m == "pinChatMessage"]
-check(len(sends) == 3 and all(x["text"].startswith(h) for x, h in zip(sends, ["📌 <b>PADEL WATCH · problems</b>", "📌 <b>PADEL WATCH · renewals</b>", "📌 <b>PADEL WATCH · STATUS</b>"])),
+check(len(sends) == 3 and all(x["text"].startswith(h) for x, h in zip(sends, ["📌 <b>PADEL WATCH · problems</b>", "📌 <b>PADEL WATCH · RENEWALS</b>", "📌 <b>PADEL WATCH · STATUS</b>"])),
       "first run: problems, renewals, status created in this order (status pinned last = shown on top)")
 check(len(pins) == 3, "all three pinned")
 ids = json.load(open("state/pinned_messages.txt"))
