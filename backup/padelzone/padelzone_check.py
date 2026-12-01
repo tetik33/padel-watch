@@ -236,8 +236,12 @@ def free_starts(booked, courts, days, starts, now, close=1440):
     return out
 
 
-FACILITY_PATTERNS = [r'"facilityId"\s*:\s*"?(\d+)', r'facilityId=(\d+)', r'"facility"\s*:\s*\{\s*"id"\s*:\s*"?(\d+)',
-                     r'data-facility-id="(\d+)"', r'facility[_-]?id["\']?\s*[:=]\s*["\']?(\d+)']
+FACILITY_PATTERNS = [r'"facilityId"\s*:\s*"?(\d{4,7})', r'facilityId=(\d{4,7})', r'facilityId%22%3A%22?(\d{4,7})',
+                     r'"facility"\s*:\s*\{[^{}]{0,200}?"id"\s*:\s*"?(\d{4,7})', r'data-facility-id="(\d{4,7})"',
+                     r'facility[_-]?id\\?["\']?\s*[:=]\s*\\?["\']?(\d{4,7})', r'/facilit(?:y|ies)/(\d{4,7})\b',
+                     r'facility&quot;:\{&quot;id&quot;:&quot;?(\d{4,7})', r'facilityId&quot;:&quot;?(\d{4,7})',
+                     r'"__typename"\s*:\s*"Facility"\s*,\s*"id"\s*:\s*"?(\d{4,7})',
+                     r'"id"\s*:\s*"?(\d{4,7})"?\s*,\s*"__typename"\s*:\s*"Facility"']
 
 
 def auto_venue(session, url):
@@ -248,7 +252,7 @@ def auto_venue(session, url):
     if not facility:
         r = session.get(url, timeout=20)
         for pat in FACILITY_PATTERNS:
-            m = re.search(pat, r.text or "")
+            m = re.search(pat, r.text or "", re.I)
             if m:
                 facility = int(m.group(1))
                 break
@@ -1084,6 +1088,36 @@ def urgent_off():
     print("Padelzone urgent search stopped." if was_on else "Padelzone urgent search was already off.")
 
 
+def find_report(session=None):
+    """'find': how Eversports writes the facility number, on a page where we know it (Sporthotel 84958) and on
+    the new venue's page. Only short pieces of the page around the number are shown (no personal data there)."""
+    session = session or make_session()
+    lines = ["🔍 Eversports facility test", ""]
+    pages = [(ALL[0][3], str(ALL[0][4]))] + [(url, None) for url in AUTO]
+    for url, known in pages:
+        try:
+            r = session.get(url, timeout=20)
+            text = r.text or ""
+        except Exception as exc:  # noqa: BLE001
+            lines += [f"{url}: could not open ({exc.__class__.__name__})", ""]
+            continue
+        lines.append(f"{url.rsplit('/', 1)[-1]} · status {r.status_code} · {len(text)} characters")
+        needle = known or "acility"
+        spots = [m.start() for m in re.finditer(re.escape(needle), text)][:6]
+        if not spots and not known:
+            spots = [m.start() for m in re.finditer(r"\b\d{5}\b", text)][:6]
+        for at in spots:
+            piece = text[max(0, at - 70): at + 60].replace("\n", " ")
+            lines.append("  … " + re.sub(r"\s+", " ", piece) + " …")
+        if not spots:
+            lines.append("  (nothing found)")
+        lines.append("")
+    text = "\n".join(lines)
+    print(text)
+    send_telegram(esc(text)[:3900])
+    return text
+
+
 if __name__ == "__main__":
     args = [a.lower() for a in sys.argv[1:]]
     if args[:2] == ["setup", "server"]:
@@ -1097,6 +1131,8 @@ if __name__ == "__main__":
     elif args[:1] == ["urgent"]:
         urgent_run()
         ping_server("urgent")
+    elif args[:1] == ["find"]:
+        find_report()
     elif args[:1] == ["day"]:
         day_report(args[1] if len(args) > 1 else "today")
     else:
