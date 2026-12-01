@@ -27,20 +27,38 @@ print(len(cards),"cards; links ok:", all(c["url"]==href(i) for i,c in enumerate(
 print("same-title cards got different links:", cards[3]["url"]!=cards[4]["url"])
 print("wanted:", [(c["title"][:24], c["date"], c["time"]) for c in cards if E.matches(c) and E.wanted(c)])
 print("holidays:", E.holiday_name(dt.date(2026,12,8)), E.holiday_name(dt.date(2026,4,6)), E.holiday_name(dt.date(2026,5,14)), E.holiday_name(dt.date(2026,11,17)))
-tmp=pathlib.Path(tempfile.mkdtemp()); E.STATE=tmp/"s.txt"
-sent=[]; E.notify=lambda t,m,c,topic=None: sent.append((t,m))
+tmp=pathlib.Path(tempfile.mkdtemp()); E.STATE=tmp/"s.txt"; E.SENT=tmp/"sent.json"
+os.chdir(tmp); os.makedirs("state", exist_ok=True)
+fails=[]
+def check(c, m):
+    print(("PASS " if c else "FAIL ")+m)
+    if not c: fails.append(m)
+sent=[]
+E.W.send=lambda text, topic=None, buttons=None, silent=False, html=True: (sent.append((text, buttons, silent)), 100+len(sent))[1]
+E.W.retire=lambda *a, **k: True
 now=dt.datetime(2026,11,18,15,13,tzinfo=E.TZ); os.environ["MODE"]=""
-matched=[c for c in cards if E.matches(c)]
 E.run(all_cards=cards,now=now)
-print("RUN1:", sent[0][0], "| messages:", len(sent))
-print(E.courts.plain(sent[0][1]))
-print("=== TELEGRAM HTML (part 1, cut) ===")
-print(E.courts.telegram_html(sent[0][1])[:1500])
-sent.clear(); E.run(all_cards=cards,now=now); print("RUN2 sent:", len(sent))
+first=sent[0][0]
+print(first)
+check(first.startswith("🏆 <b>TOURNAMENTS · OPEN FOR YOU</b>") and "match your rules" in first, "first run: the list")
+check("📅 <b><u>Tue 24.11</u></b>" in first and "👥 15 / 16 players" in first and "🎉" in first, "days, numbers as the site, holiday")
+check("👥 6 / 16 players · waiting list 1" in first, "waiting list as the site writes it")
+check(not any(l.startswith(" ") for l in first.splitlines()), "no indented lines")
+check(sent[-1][1] and sent[-1][1][0][0][1] == "t:list", "🔄 Refresh button")
+sent.clear(); E.run(all_cards=cards,now=now); check(not sent, "second run: nothing new, nothing sent")
 c2=[dict(c) for c in cards]; c2[0]["status"]="Anmeldung offen"; c2[0]["taken"]=13   # becomes open
 c2.append(dict(cards[1], title="NEW Afterwork", time="19:00-22:00", date="2026-11-26"))
-E.run(all_cards=c2,now=now); print("RUN3:", sent[0][0]); print(E.courts.plain(sent[0][1])[:900])
+E.run(all_cards=c2,now=now)
+print("\n---\n".join(t for t,_,_ in sent))
+check(len(sent) == 2, "one alert per tournament")
+spot=next(t for t,_,_ in sent if "SPOT FREE" in t); new=next(t for t,_,_ in sent if "NEW TOURNAMENT" in t)
+check("🏆 <b>PADEL-AUSTRIA · SPOT FREE</b>" in spot and "📅 Sun 22.11 · <b>16:00–21:00</b>" in spot and "👥 13 / 16 players" in spot,
+      "spot free alert")
+check("NEW Afterwork" in new and "🔎 your rules:" in new and "🎯 <i>Starter · Offener Bewerb</i>" in new, "new tournament alert")
 # long list is split into several messages
 big=[dict(cards[1], title=f"Event {i}", date=(dt.date(2026,12,10)+dt.timedelta(days=i%20)).isoformat()) for i in range(40)]
 os.environ["MODE"]="report"; sent.clear(); E.STATE.unlink(); E.run(all_cards=big,now=now)
-print("40 events ->", len(sent), "messages, longest:", max(len(m) for _,m in sent), "chars")
+check(len(sent) >= 2 and max(len(t) for t,_,_ in sent) < 4000 and sent[1][0].startswith("🏆 <i>(continued)</i>"), "long list split")
+if fails:
+    print("FAILED:", fails); sys.exit(1)
+print("test_tournaments OK")

@@ -62,6 +62,8 @@ check(deleted == [11, 12, 13, 14, 15], "all 5 topics deleted (with their message
 new = json.load(open("state/topics.json"))
 check(sorted(new.values()) == [601, 602, 603, 604, 605], "5 new topics made and saved")
 check(json.load(open(L.PINNED_FILE)) == {}, "old pinned message numbers forgotten")
+check(json.load(open("state/sunset_messages.json")) == [] and json.load(open("state/urgent_board.json")) == {},
+      "the lists of old messages are emptied")
 check(True in status, "pinned messages made again")
 check(any("Fresh start done" in p.get("text", "") for m, p in calls if m == "sendMessage"), "says it is done")
 
@@ -117,6 +119,43 @@ m = L.merge_renewals({"whatsapp": "2026-11-28", "wispbyte": "2026-12-01", "remin
                      {"whatsapp": "2026-12-01", "wispbyte": "2026-11-28", "github_token": "2028-11-26", "reminders": {"whatsapp": [4]}})
 check(m["whatsapp"] == m["wispbyte"] == "2026-12-01" and m["github_token"] == "2028-11-26"
       and m["reminders"] == {"whatsapp": [4], "wispbyte": [5]}, "the later date wins for each item")
+
+# ---- ⏳ waiting messages after a button tap
+check(W.bar(3, 8) == "🟩🟩🟩⬜⬜⬜⬜⬜" and W.bar(0, 0) == "⬜" * 8, "progress bar")
+t = W.progress_text("PLAN NEXT WEEK", "14:40", True, 3, 8, "clubs", "Erdberg ✓ · Stadlau …")
+check("⏳ <b>PLAN NEXT WEEK</b> · tapped 14:40" in t and "✅ check started" in t and "clubs <b>3 of 8</b>  🟩🟩🟩⬜" in t, "progress text")
+os.environ["NOTE_ID"] = "555|14:40"
+pr = W.Progress("PLAN NEXT WEEK", "check")
+ed, de = [], []
+W.edit = lambda mid, text, buttons=None, html=True: ed.append((mid, text, buttons)) or True
+W.delete = lambda mid: de.append(mid) or True
+pr.step(1, 8, "clubs", force=True); pr.step(2, 8, "clubs")        # the second one within 8 s: skipped
+check(len(ed) == 1 and ed[0][0] == 555 and "1 of 8" in ed[0][1], "the check edits the waiting message (not too often)")
+pr.fail("TimeoutError"); check("did not work" in ed[-1][1] and ed[-1][2][0][0][1] == "pg:check", "failed: ❌ with Try again")
+pr.finish(); check(de == [555], "answer there: waiting message deleted")
+os.environ.pop("NOTE_ID")
+sends = []
+W.send = lambda text, topic=None, buttons=None, silent=False, html=True: (sends.append((text, topic)), 600 + len(sends))[1]
+note = L.start_progress("check")
+check(note.startswith("601|") and sends[-1][1] == "week" and "usually about 3 minutes" in sends[-1][0], "bot sends the waiting message")
+since = dt.datetime.fromisoformat(json.load(open(L.PROGRESS_FILE))["items"][-1]["since"])
+RUNS2 = {"v": []}
+L.gh = lambda path, data=None: {"workflow_runs": RUNS2["v"]}
+ed.clear(); de.clear()
+L.check_progress(since + dt.timedelta(minutes=3)); check(not ed and not de, "3 min, nothing yet: left alone")
+L.check_progress(since + dt.timedelta(minutes=9))
+check(ed and "looks stuck" in ed[-1][1] and ed[-1][2][0][0][1] == "pg:check", "9 min, no run: ⚠️ looks stuck + Try again")
+n = len(ed); L.check_progress(since + dt.timedelta(minutes=10)); check(len(ed) == n, "stuck note only once")
+RUNS2["v"] = [{"created_at": (since + dt.timedelta(seconds=20)).isoformat().replace("+00:00", "Z"), "event": "workflow_dispatch",
+               "status": "completed", "conclusion": "failure"}]
+L.check_progress(since + dt.timedelta(minutes=11))
+check("did not work" in ed[-1][1] and json.load(open(L.PROGRESS_FILE))["items"] == [], "the check failed: ❌ and forgotten")
+L.start_progress("padel_events")
+since = dt.datetime.fromisoformat(json.load(open(L.PROGRESS_FILE))["items"][-1]["since"])
+RUNS2["v"] = [{"created_at": (since + dt.timedelta(seconds=20)).isoformat().replace("+00:00", "Z"), "event": "workflow_dispatch",
+               "status": "completed", "conclusion": "success"}]
+de.clear(); L.check_progress(since + dt.timedelta(minutes=2))
+check(de and json.load(open(L.PROGRESS_FILE))["items"] == [], "the check worked: nothing left")
 
 # ---- the help text goes after 10 minutes (other answers stay)
 W.LAST_FILE.write_text(json.dumps({"help": {"mids": [70], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()},

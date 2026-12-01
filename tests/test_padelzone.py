@@ -24,11 +24,14 @@ FAC = {84958: [116220, 116221, 116222, 116223, 116224], 78472: [98662, 98663, 98
        77636: [90282, 90283, 91073], 78898: list(range(100400, 100408)), 85272: [117107, 117108, 117109, 117110]}
 FREE = set()        # (facility, court, date, hour) that are NOT booked; everything else 07-23 is booked
 BLOCKED = set()     # facilities answering 403
+FAC[90001] = [200001, 200002, 200003]                         # Smash Leopoldau (new): only 3 of its 4 courts have bookings
 class Resp:
-    def __init__(self, code, data): self.status_code, self._d = code, data
+    def __init__(self, code, data, text=""): self.status_code, self._d, self.text = code, data, text
     def json(self): return self._d
 class Session:
     def get(self, url, headers=None, timeout=None):
+        if "/sb/smash-leopoldau" in url:                          # its booking page: the facility number is in it
+            return Resp(200, {}, '<div data-x="1">{"facilityId":90001,"name":"smash"}</div>')
         fac = int(re.search(r"facilityId=(\d+)", url).group(1))
         first = dt.date.fromisoformat(re.search(r"startDate=([\d-]+)", url).group(1))
         CALLS.append((fac, first))
@@ -215,4 +218,15 @@ assert "100410" not in sent[-1], "a new court is reported only once"
 d = P.day_report("26.11", NOW, S)
 assert "Court id 100410: booked" in d and "🆕 not checked" in d and "Court id 100407: booked" in d and "left out" in d
 FAC[78898].remove(100410)
+# ---- Smash Leopoldau (new venue, 1210, nearby): facility from its page, courts from bookings, from 14.12 on
+i_sm = next(i for i, l in enumerate(P.ALL) if "smash" in l[3])
+assert not P.ALL[i_sm][0], "Smash Leopoldau counts as nearby"
+before = P.scan([dt.date(2026, 12, 10)], [18 * 60], dt.datetime(2026, 12, 10, 9, 0), S)
+assert not dict((i, f) for i, f, e in before)[i_sm], "not checked before the opening on 14.12"
+res = dict((i, (f, e)) for i, f, e in P.scan([dt.date(2026, 12, 15)], [18 * 60], dt.datetime(2026, 12, 15, 9, 0), S))
+f_sm, e_sm = res[i_sm]
+assert e_sm is None and f_sm and f_sm[(dt.date(2026, 12, 15), 18 * 60)] == [4], (f_sm, e_sm)   # court 4: no booking = free
+st = P.load_state()["venues"]["https://www.eversports.at/sb/smash-leopoldau"]
+assert st["facility"] == 90001 and st["courts"] == [200001, 200002, 200003], st
+print("smash leopoldau OK")
 print("padelzone tests OK")
