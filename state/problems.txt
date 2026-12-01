@@ -1,9 +1,3 @@
 {
- "open": {
-  "late_events": {
-   "note": 837,
-   "pending": false,
-   "since": "2026-12-01T08:30:53+00:00"
-  }
- }
+ "open": {}
 }
