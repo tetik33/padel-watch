@@ -106,14 +106,11 @@ check(L.kick_late(tw(80), now) and started == ["tournaments.yml"], "80 min late:
 RUNS["v"] = [{"status": "queued"}]; started.clear()
 check(not L.kick_late(tw(80), now) and not started, "already waiting: not started twice")
 
-# ---- the help text shrinks to one line after 10 minutes (not deleted: the bottom buttons belong to it)
-W.LAST_FILE.write_text(json.dumps({"help": {"mids": [80], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()}}))
-edited = []
-W.edit = lambda mid, text, buttons=None, html=True: edited.append((mid, text)) or True
-check(L.shrink_help() and edited == [(80, L.HELP_SHORT)], "help shrinks after 10 min")
-check(not L.shrink_help(), "only once")
+# ---- the bottom buttons come with one short line that stays; the help text itself is plain
+keys = [p for m, p in calls if m == "sendMessage" and p.get("text") == L.KEYS_TEXT]
 helps = [p for m, p in calls if m == "sendMessage" and "Buttons:" in p.get("text", "")]
-check(helps and all(p.get("reply_markup") for p in helps), "the help message carries the buttons")
+check(keys and all(p.get("reply_markup") for p in keys), "the one-line message carries the buttons")
+check(helps and not any(p.get("reply_markup") for p in helps), "the help text has no buttons (so it can be deleted)")
 
 # ---- the help text goes after 10 minutes (other answers stay)
 W.LAST_FILE.write_text(json.dumps({"help": {"mids": [70], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()},
