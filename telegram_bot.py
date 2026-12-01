@@ -1925,8 +1925,14 @@ def pinned_show(ids, kind, text, markup=None, create=False):
             low = (exc.read().decode("utf-8", "ignore") if hasattr(exc, "read") else "").lower()
             if "not modified" in low:
                 return False
+            print(f"The pinned {kind} message could not be edited: {low[:160]}")
             if not ("not found" in low or "can't be edited" in low or "invalid" in low):
                 return False                                       # temporary error: next time
+            for method in ("unpinChatMessage", "deleteMessage"):   # never two copies: the old one goes first
+                try:
+                    tg(method, chat_id=CHAT, message_id=mid)
+                except Exception:  # noqa: BLE001
+                    pass
     res = tg("sendMessage", message_thread_id=W.topic("status"), **params)
     ids[kind] = res["result"]["message_id"]
     try:
