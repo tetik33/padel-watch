@@ -1,3 +1,9 @@
 {
- "open": {}
+ "open": {
+  "tests_failed": {
+   "note": null,
+   "pending": false,
+   "since": "2026-12-01T09:02:33+00:00"
+  }
+ }
 }
