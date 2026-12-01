@@ -44,7 +44,7 @@ STATUS_EVERY_MIN = W.get("bot", "status_every_min", 5)
 WATCHERS = [
     ("📅 Sun Set events", "sunset_events.yml", 45),
     ("🎾 Court checks", "free_courts.yml", None),
-    ("🏆 Padel-Austria tournaments", "tournaments.yml", 180),
+    ("🏆 Padel-Austria tournaments", "tournaments.yml", 100),
 ]
 CADENCE = {
     "sunset_events.yml": "every 5 min", "free_courts.yml": "on request + urgent", "tournaments.yml": "hourly", "urgent": "checked every 5 min",
@@ -1171,6 +1171,26 @@ def _count_lines(path, skip_header=True, today=None):
     return len(lines)
 
 
+KICK_MIN = 70     # GitHub's hourly timer often skips runs: the bot starts the tournaments check after this long
+
+
+def kick_late(info, now):
+    """The tournaments check did not run for KICK_MIN minutes: started by the bot (like the 🏆 button, but silent)."""
+    w = next((x for x in info["watchers"] if x["workflow"] == EVENTS_WORKFLOW), None)
+    if not w or w["muted"] or w["error"] or w["t"] is None or (now - w["t"]).total_seconds() < KICK_MIN * 60:
+        return False
+    try:
+        runs = gh(f"actions/workflows/{EVENTS_WORKFLOW}/runs?per_page=3").get("workflow_runs", [])
+        if any(r.get("status") not in ("completed", None) for r in runs):
+            return False                          # one is already waiting or running
+        dispatch("check", EVENTS_WORKFLOW)
+        print("Tournaments check was late: started it.")
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"Could not start the late tournaments check ({type(exc).__name__}).")
+        return False
+
+
 def gather(now):
     """Everything the three messages show, read once per update."""
     info = {"now": now, "flag": read_flag(), "watchers": [], "mutes": W.mute_read()}
@@ -1196,6 +1216,7 @@ def gather(now):
         w["stale"] = (limit is not None and not w["muted"] and w["error"] is None
                       and (w["t"] is None or (now - w["t"]).total_seconds() / 60 > limit))
         info["watchers"].append(w)
+    kick_late(info, now)
     # Meetup (Google script)
     m = {"configured": bool(MEETUP_URL), "muted": info["mutes"].get("meetup"), "t": None, "count": None, "ok": False}
     if m["configured"] and not m["muted"]:
@@ -1343,24 +1364,34 @@ def status_rows(info):
     return rows
 
 
+STATUS_ICON = {"Padeldome+": ("🏟", "Padeldome"), "Padelzone": ("📲", "Padelzone"), "Urgent": ("🚨", "Urgent"),
+               "Padel-Austria": ("🏆", "Padel-Austria")}
+
+
+def status_line(name, when, detail, warn):
+    """'🟩 <b>Sun Set</b> · now · 7 events' (a row that needs a look starts with ⚠️ instead of its icon)."""
+    icon, label = STATUS_ICON.get(name) or tuple(name.split(" ", 1))
+    if when not in ("", "now", "live", "never", "yesterday", "not yet", "off", "ON") and not when.endswith("days"):
+        when += " ago"
+    elif when.endswith("days"):
+        when += " ago"
+    detail = detail.replace("⚠️ late · ", "").replace("⚠️ ", "")
+    parts = [f"{'⚠️' if warn else icon} <b>{html.escape(label)}</b>"] + [html.escape(x) for x in (when, detail) if x]
+    return " · ".join(parts)
+
+
 def status_text(info):
-    """📌 status as a table in monospace: COURTS · EVENTS · TOURNAMENTS (style C)."""
+    """📌 status, style A: groups Courts · Events · Tournaments, one line per check."""
     now = info["now"]
     rows = status_rows(info)
     warn = sum(1 for r in rows if r[4])
     out = ["📌 <b>PADEL WATCH · STATUS</b>",
-           f"<i>{'⚠️ ' + str(warn) + ' need' + ('s' if warn == 1 else '') + ' a look (see problems)' if warn else '✅ all running'}"
-           f" · updated {vienna(now):%H:%M}</i>"]
-    table = []
+           (f"⚠️ <i>{warn} need{'s' if warn == 1 else ''} a look" if warn else "✅ <i>all running")
+           + f" · updated {vienna(now):%H:%M}</i>"]
     for group, icon in (("COURTS", "🎾"), ("EVENTS", "🎉"), ("TOURNAMENTS", "🏆")):
         part = [r for r in rows if r[0] == group]
-        if not part:
-            continue
-        table.append(("" if not table else "\n") + f"{icon} {group}")
-        for _, name, when, detail, _ in part:
-            wide = 13 if name[:1].isascii() else 12          # a colour square is two columns wide
-            table.append(f"{name:<{wide}} {when:<10} {detail}".rstrip())
-    out.append("<pre>" + html.escape("\n".join(table)) + "</pre>")
+        if part:
+            out += ["", f"{icon} <b><u>{group}</u></b>"] + [status_line(*r[1:]) for r in part]
     flag = info["flag"]
     if flag:
         ends = vienna(flag["since"] + dt.timedelta(hours=URGENT_MAX_HOURS))
@@ -1373,8 +1404,13 @@ def status_text(info):
             wait = URGENT_BACKOFF_SEC if info.get("urgent_failed") else URGENT_EVERY_SEC
             left = None if t is None else int(((t - now).total_seconds() + wait) // 60)
             nxt = "next check any moment" if left is None or left <= 0 else f"next check in ~{left} min"
-        out.append(f"🚨 <b>Urgent ON</b> until {ends:%a %d.%m. %H:%M}\n      {html.escape(opts_text(flag['opts']))} · {nxt}")
-    out.append("<i>checks: events every 5 min · tournaments hourly · courts on request (every 5 min while urgent)</i>")
+        i = out.index("🚨 <b>Urgent</b> · ON") if "🚨 <b>Urgent</b> · ON" in out else None
+        line = f"🚨 <b>Urgent</b> · ON until {ends:%a %d.%m. %H:%M}\n      <i>{html.escape(opts_text(flag['opts']))} · {nxt}</i>"
+        if i is not None:
+            out[i] = line
+        else:
+            out.append(line)
+    out += ["", "<i>events every 5 min · tournaments hourly</i>"]
     return "\n".join(out)
 
 
