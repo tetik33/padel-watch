@@ -1,10 +1,5 @@
 {
  "open": {
-  "late_events": {
-   "note": null,
-   "pending": true,
-   "since": "2026-12-01T05:25:22+00:00"
-  },
   "versions": {
    "note": null,
    "pending": false,
