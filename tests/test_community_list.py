@@ -24,9 +24,11 @@ t = msgs[0]
 print(t)
 check(len(msgs) == 1 and t.startswith("🎾 <b>COMMUNITY EVENTS · ALL</b>"), "one message, title")
 check(t.index("Golden League") < t.index("Padel Monday") < t.index("Ladies Night") < t.index("Christmas"), "sorted by date")
-check("🟧 <b>PADELBLAST</b>  ·  <b>11:30–13:30</b>" in t and '<a href="https://pb/1">VPC Golden League #14</a>' in t, "organizer tag, time, link")
-check("🟢 5 of 8 free · Padeldome The Dome" in t and "🔴 full (20 / 20) · Sun Set Padel" in t and "🔴 full (10 / 10 teams)" in t, "spots")
-check("🟦 <b>MEETUP</b>  ·  <b>18:00</b>" in t and "👥 12 going" in t, "Meetup")
+check('🟧 <b>11:30–13:30</b> · <a href="https://pb/1">VPC Golden League #14</a>' in t, "organizer square, time, link")
+check("👥 3 / 8 players\n📍 Padeldome The Dome" in t and "👥 20 / 20 participants · 🔴 full" in t and "👥 10 / 10 teams · 🔴 full" in t,
+      "the numbers as the site writes them")
+check("🟦 <b>18:00</b>" in t and "👥 12 going" in t, "Meetup")
+check(not any(l.startswith(" ") for l in t.splitlines()), "no indented lines")
 check('href="https://ziipadel.com/zii-padel/events"' in t, "no own link: the organizer's page")
 check("📅 <b><u>Sun 29.11</u></b>  <i>today</i>" in t and "✅ <i>4 events · 4 organizers</i>" in t, "days and footer")
 one = CL.build("zii", events, now)[0]

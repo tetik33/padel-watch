@@ -106,6 +106,15 @@ check(L.kick_late(tw(80), now) and started == ["tournaments.yml"], "80 min late:
 RUNS["v"] = [{"status": "queued"}]; started.clear()
 check(not L.kick_late(tw(80), now) and not started, "already waiting: not started twice")
 
+# ---- the help text shrinks to one line after 10 minutes (not deleted: the bottom buttons belong to it)
+W.LAST_FILE.write_text(json.dumps({"help": {"mids": [80], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()}}))
+edited = []
+W.edit = lambda mid, text, buttons=None, html=True: edited.append((mid, text)) or True
+check(L.shrink_help() and edited == [(80, L.HELP_SHORT)], "help shrinks after 10 min")
+check(not L.shrink_help(), "only once")
+helps = [p for m, p in calls if m == "sendMessage" and "Buttons:" in p.get("text", "")]
+check(helps and all(p.get("reply_markup") for p in helps), "the help message carries the buttons")
+
 # ---- the help text goes after 10 minutes (other answers stay)
 W.LAST_FILE.write_text(json.dumps({"help": {"mids": [70], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()},
                                    "whatsapp": {"mids": [71], "sent": (W.now_utc() - dt.timedelta(hours=5)).isoformat()}}))

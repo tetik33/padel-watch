@@ -77,7 +77,8 @@ check("⚠️" not in rt.split("GitHub token")[0], "WhatsApp/Wispbyte not marked
 check('href="https://wispbyte.com/client/servers"' in rt and "📱 WhatsApp login —" in rt and "WhatsApp login</a>" not in rt, "Wispbyte linked, WhatsApp not")
 check(rt.count("never expires") == 4 and "/o/r/settings/secrets/actions" in rt, "never-expiring items with links")
 mk = L.renewals_markup(data, today)
-check(mk["inline_keyboard"] == [], "no buttons while nothing is due (token in 19 days, others in 14)")
+check([b["callback_data"] for r in mk["inline_keyboard"] for b in r] == ["rn:wa", "rn:wb"],
+      "✅ WhatsApp and ✅ Wispbyte always there; the GitHub token only when due")
 data["whatsapp"] = "2026-11-11"                                    # due Wed 25.11. = in 2 days
 rt = L.renewals_text(data, today); mk = L.renewals_markup(data, today)
 check("📱 WhatsApp login — ⚠️ open WhatsApp on the spare phone by Wed 25.11." in rt, "WhatsApp ⚠️ 2 days before")

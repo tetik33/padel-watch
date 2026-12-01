@@ -23,6 +23,8 @@ def msg(text):
 def cb(data):
     uid[0] += 1; queue.append({"update_id": uid[0], "callback_query": {"id": "x", "data": data, "message": {"chat": {"id": 1}, "message_id": 5}}})
 def kb(p):
+    if not p.get("reply_markup"):
+        return None                     # only the help message carries the bottom buttons
     m = json.loads(p["reply_markup"])
     return [[b["text"] for b in r] for r in m["keyboard"]] if "keyboard" in m else ("INLINE", [[b["text"] for b in r] for r in m["inline_keyboard"]])
 def step(label, *actions):
