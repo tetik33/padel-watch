@@ -95,6 +95,17 @@ check(not sent and set(pstate["open"]) == {"tests_failed", "versions"}, "no noti
 info["tests"] = {"ok": True, "url": ""}
 check("tests_failed" not in L.find_problems(info, {}), "the next good run: gone by itself")
 
+# ---- the tournaments check is started by the bot when GitHub's hourly timer skipped it
+started = []
+L.dispatch = lambda mode, workflow=None, note=None: started.append(workflow)
+RUNS = {"v": [{"status": "completed"}]}
+L.gh = lambda path, data=None: {"workflow_runs": RUNS["v"]}
+tw = lambda mins: {"watchers": [{"workflow": "tournaments.yml", "muted": None, "error": None, "t": now - dt.timedelta(minutes=mins)}]}
+check(not L.kick_late(tw(40), now) and not started, "40 min: nothing")
+check(L.kick_late(tw(80), now) and started == ["tournaments.yml"], "80 min late: started")
+RUNS["v"] = [{"status": "queued"}]; started.clear()
+check(not L.kick_late(tw(80), now) and not started, "already waiting: not started twice")
+
 # ---- the help text goes after 10 minutes (other answers stay)
 W.LAST_FILE.write_text(json.dumps({"help": {"mids": [70], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()},
                                    "whatsapp": {"mids": [71], "sent": (W.now_utc() - dt.timedelta(hours=5)).isoformat()}}))

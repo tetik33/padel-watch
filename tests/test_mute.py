@@ -66,8 +66,8 @@ check("events" not in mutes and "meetup" not in mutes, "other watchers stay on")
 # status line
 L.run_times = lambda wf: (dt.datetime.now(dt.timezone.utc), False)
 text = L.status_text(L.gather(dt.datetime.now(dt.timezone.utc)))
-check("🟩 Sun Set               🔕 until" in text, "status shows the mute on the watcher line")
-check("Padel-Austria now" in text, "other watchers unchanged in status")
+check("🟩 <b>Sun Set</b> · 🔕 until" in text, "status shows the mute on the watcher line")
+check("<b>Padel-Austria</b> · now" in text, "other watchers unchanged in status")
 
 # menu now offers unmute
 run(lambda: msg("mute"))
