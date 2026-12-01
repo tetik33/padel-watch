@@ -38,14 +38,14 @@ PAGE = "\n".join(["Sun Set", "Upcoming Events",
 CK.read_page = lambda: PAGE
 CK.set_output = lambda n, v: None
 open(CK.SNAP, "w").write("Ladies Night 03.12 | 20 / 20\n")
-CK.send_alert = lambda title, message: False                     # Telegram down
+CK.send_alert = lambda title, message, url=None: False                     # Telegram down
 try:
     CK.main(); check(False, "a failed send must stop the run")
 except SystemExit as e:
     check(e.code == 3, "failed send -> exit code 3")
 check(open(CK.SNAP).read() == "Ladies Night 03.12 | 20 / 20\n", "failed send -> old list kept, so it is sent again")
 sent = []
-CK.send_alert = lambda title, message: sent.append(title) or True
+CK.send_alert = lambda title, message, url=None: sent.append(title) or True
 CK.main()
 check(len(sent) == 1 and open(CK.SNAP).read() == "Ladies Night 03.12 | 19 / 20\n", "next run sends it and saves the list")
 sent.clear(); CK.main()

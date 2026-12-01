@@ -126,6 +126,9 @@ W.retire = lambda mid, sent, text: gone.append(mid) or True
 check(W.expire_last({"help": 10}) and gone == [70] and list(json.load(open(W.LAST_FILE))) == ["whatsapp"], "help removed after 10 min")
 W.LAST_FILE.write_text(json.dumps({"help": {"mids": [72], "sent": (W.now_utc() - dt.timedelta(minutes=3)).isoformat()}}))
 check(not W.expire_last({"help": 10}), "help younger than 10 min stays")
+W.LAST_FILE.write_text(json.dumps({"renew": {"mids": [73], "sent": (W.now_utc() - dt.timedelta(minutes=16)).isoformat()}}))
+gone.clear()
+check(W.expire_last({"help": 10, "renew": 15, "error": 15}) and gone == [73], "'✅ Noted' goes after 15 min")
 
 if fails:
     print("FAILED:", fails); sys.exit(1)

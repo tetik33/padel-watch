@@ -69,6 +69,20 @@ L.tg = fake_tg
 L.BROKEN.add(topics["urgent"]); calls.clear()
 L.ensure_topics()
 check([p["name"] for m, p in calls if m == "createForumTopic"] == ["Urgent"], "broken topic is made again")
+# a topic Telegram does not let us delete right away is tried again at the next run
+refuse = [True]
+def picky(method, **p):
+    if method == "deleteForumTopic" and refuse[0]:
+        raise RuntimeError("busy")
+    calls.append((method, p)); return {"result": True}
+L.tg = picky
+L.STRAY.add(901); calls.clear()
+L.remove_stray_topics()
+check(json.load(open(L.STRAY_FILE)) .get("901") is not None, "refused: remembered")
+refuse[0] = False; L.remove_stray_topics()
+check([p["message_thread_id"] for m, p in calls if m == "deleteForumTopic"] == [901] and json.load(open(L.STRAY_FILE)) == {},
+      "next run: deleted and forgotten")
+L.tg = fake_tg
 # the keyboard of the new layout
 k = [[b["text"] for b in r] for r in json.loads(L.keyboard())["keyboard"]]
 check(k == [["🗓 Plan next week", "🚨 Urgent padel"], ["📱 WhatsApp summary", "🎾 Community events"],

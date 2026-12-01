@@ -102,6 +102,11 @@ check(len(items) == 2 and items[0][1].startswith("🟩 <b>SUN SET · SPOT FREE</
       and "it was full" in items[0][1], "spot free message")
 check("<b>SUN SET · NEW EVENT</b>" in items[1][1] and "👥 0 / 32 participants" in items[1][1] and "📍 Sun Set Padel" in items[1][1], "new event message")
 e12 = {"when": "Saturday 12 December at 17:15 - 21:00", "where": "Padelzone Sporthotel", "count": 0, "cap": 64}
+lk = [("Stealth Padel One Game Challenge 12.12\nSat 12 Dec", "https://sunsetpadel.at/events/abc123"), ("Events", CK.URL)]
+check(CK.event_link("Stealth Padel One Game Challenge 12.12", lk) == "https://sunsetpadel.at/events/abc123"
+      and CK.event_link("Other", lk) == CK.URL, "each event's own link (else the events page)")
+check('<a href="https://sunsetpadel.at/events/abc123">' in CK.alert_text("new", "X", {"url": "https://sunsetpadel.at/events/abc123"}),
+      "the title links to the event")
 check("📅 Sat 12.12 · <b>17:15–21:00</b>" in CK.alert_text("new", "Stealth Padel One Game Challenge 12.12", e12), "date and time in one line")
 edits = []
 CK.W.edit = lambda mid, text, buttons=None, html=True: (edits.append((mid, text)), True)[1]
