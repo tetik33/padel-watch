@@ -236,7 +236,8 @@ def free_starts(booked, courts, days, starts, now, close=1440):
     return out
 
 
-FACILITY_PATTERNS = [r'"facilityId"\s*:\s*"?(\d{4,7})', r'facilityId=(\d{4,7})', r'facilityId%22%3A%22?(\d{4,7})',
+FACILITY_PATTERNS = [r'id="calendar-title"[^>]*?\sdata-id=[\'"](\d{4,7})', r'data-facility-uuid="[^"]*"\s+data-id=[\'"](\d{4,7})',
+                     r'"facilityId"\s*:\s*"?(\d{4,7})', r'facilityId=(\d{4,7})', r'facilityId%22%3A%22?(\d{4,7})',
                      r'"facility"\s*:\s*\{[^{}]{0,200}?"id"\s*:\s*"?(\d{4,7})', r'data-facility-id="(\d{4,7})"',
                      r'facility[_-]?id\\?["\']?\s*[:=]\s*\\?["\']?(\d{4,7})', r'/facilit(?:y|ies)/(\d{4,7})\b',
                      r'facility&quot;:\{&quot;id&quot;:&quot;?(\d{4,7})', r'facilityId&quot;:&quot;?(\d{4,7})',
