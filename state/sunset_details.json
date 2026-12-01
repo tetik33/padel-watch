@@ -5,6 +5,7 @@
   "count": 19,
   "cap": 20,
   "price": "20 €",
+  "url": "https://sunsetpadel.at/events",
   "day": "2026-12-03"
  },
  "Workshop Jose Landaeta": {
@@ -13,6 +14,7 @@
   "count": 8,
   "cap": 8,
   "price": "310 €",
+  "url": "https://sunsetpadel.at/events",
   "day": "2026-12-05"
  },
  "Big Saturday Padel 05.12": {
@@ -21,6 +23,7 @@
   "count": 40,
   "cap": 40,
   "price": "20 €",
+  "url": "https://sunsetpadel.at/events",
   "day": "2026-12-05"
  },
  "Sunday Relax 06.12": {
@@ -29,6 +32,7 @@
   "count": 32,
   "cap": 32,
   "price": "24 €",
+  "url": "https://sunsetpadel.at/events",
   "day": "2026-12-06"
  },
  "Boys Special 10.12": {
@@ -37,6 +41,7 @@
   "count": 20,
   "cap": 20,
   "price": "17 €",
+  "url": "https://sunsetpadel.at/events",
   "day": "2026-12-10"
  },
  "❄️ Christmas Grand Slam 12.12 🎄": {
@@ -45,6 +50,7 @@
   "count": 48,
   "cap": 48,
   "price": "70 €",
+  "url": "https://sunsetpadel.at/events",
   "day": "2026-12-12"
  },
  "Stealth Padel One Game Challenge 12.12": {
@@ -53,6 +59,7 @@
   "count": 22,
   "cap": 64,
   "price": "0 €",
+  "url": "https://sunsetpadel.at/events",
   "day": "2026-12-12"
  }
 }
