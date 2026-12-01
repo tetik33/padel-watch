@@ -161,6 +161,20 @@ RUNS2["v"] = [{"created_at": (since + dt.timedelta(seconds=20)).isoformat().repl
 de.clear(); L.check_progress(since + dt.timedelta(minutes=2))
 check(de and json.load(open(L.PROGRESS_FILE))["items"] == [], "the check worked: nothing left")
 
+# ---- a pinned message that cannot be edited is replaced, and the old copy is removed (never two)
+import io, urllib.error
+pc = []
+def pin_tg(method, **p):
+    pc.append((method, p.get("message_id")))
+    if method == "editMessageText":
+        raise urllib.error.HTTPError("u", 400, "Bad", {}, io.BytesIO(b'{"description":"Bad Request: message can\'t be edited"}'))
+    return {"result": {"message_id": 777}}
+L.tg = pin_tg
+ids = {"status": 1040, "topic": L.W.topic("status")}
+check(L.pinned_show(ids, "status", "x") and ("deleteMessage", 1040) in pc and ids["status"] == 777
+      and pc.index(("deleteMessage", 1040)) < pc.index(("sendMessage", None)), "old copy removed before the new one")
+L.tg = fake_tg
+
 # ---- the help text goes after 10 minutes (other answers stay)
 W.LAST_FILE.write_text(json.dumps({"help": {"mids": [70], "sent": (W.now_utc() - dt.timedelta(minutes=11)).isoformat()},
                                    "whatsapp": {"mids": [71], "sent": (W.now_utc() - dt.timedelta(hours=5)).isoformat()}}))
