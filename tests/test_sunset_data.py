@@ -28,6 +28,7 @@ check(ev["Ladies Night 03.12"] == {"when": "Thursday 3 December at 18:00 - 20:00
 check(ev["Big Saturday Padel 05.12"]["price"] == "19,50 €" and ev["Big Saturday Padel 05.12"]["count"] == 40, "price with cents")
 check(S.event_day("Ladies Night 03.12", ev["Ladies Night 03.12"], NOW.date()) == dt.date(2026, 12, 3), "day found as before")
 check(S.events_from_data({"events": data}, NOW) == ev, "list inside an object")
+check(S._price("20") == "20 €" and S._price("0") == "0 €" and S._price(24) == "24 €", "price given as text or number")
 check(S.events_from_data([], NOW) == {}, "no events at all is fine")
 check(S.events_from_data([{"name": "x"}], NOW) is None, "other format -> None (page is read instead)")
 check(S.events_from_data("<html>", NOW) is None, "not a list -> None")
