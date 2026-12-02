@@ -1,8 +1,8 @@
 {
  "open": {
   "sunset": {
-   "note": null,
-   "pending": true,
+   "note": 1089,
+   "pending": false,
    "since": "2026-12-02T02:26:20+00:00"
   }
  }
