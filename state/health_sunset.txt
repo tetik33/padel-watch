@@ -1,1 +1,1 @@
-fails=58 | since=2026-12-02T02:21:13+00:00 | warned=0 | detail=no events found on the page
+fails=59 | since=2026-12-02T02:21:13+00:00 | warned=0 | detail=no events found on the page
