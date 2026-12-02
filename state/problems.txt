@@ -1,9 +1,3 @@
 {
- "open": {
-  "cron_stopped": {
-   "note": 1123,
-   "pending": false,
-   "since": "2026-12-02T16:30:52+00:00"
-  }
- }
+ "open": {}
 }
