@@ -118,9 +118,9 @@ github_token_expires = "2026-12-12"   # GitHub token for cron-job.org (the ✅ b
 cycle_days = 14               # log in to Wispbyte and open WhatsApp on the spare phone at least this often
 
 [bot.cadence]                 # text in brackets in the status (change it when you change the cron-job.org schedule)
-"sunset_events.yml" = "every 5 min"
+"sunset_events.yml" = "every 15 min, not 0-7h"
 "free_courts.yml" = "on request + urgent"
-"tournaments.yml" = "hourly"
+"tournaments.yml" = "hourly, not 0-7h"
 meetup = "every 5 min"
 urgent = "checked every 5 min"
 
@@ -128,10 +128,14 @@ urgent = "checked every 5 min"
 [community]                   # PadelBlast + Zii Padel -> Live alerts (read inside the Sun Set workflow)
 padelblast_url = "https://padelblast.co/tournaments?communityId=6a6364203f4e607b710ba5ad"
 zii_url = "https://ziipadel.com/zii-padel/events"
-every_min = 4                 # read at most this often: 4 = at every run of the Sun Set workflow (every 5 min)
+every_min = 15                # read at most this often (the workflow runs every 5 min)
 zii_closes_hours = 24         # Zii closes registration this long before the start: no "spot free" alert after that
 
 # ------------------------------------------------------------------------------------------
-[sunset]                      # Sun Set events (every 5 minutes)
+[sunset]                      # Sun Set events (read every 15 minutes inside the 5-minute workflow, not at night)
 url = "https://sunsetpadel.at/events"
+every_min = 15                # read the page at most this often
+down_every_min = 60           # while the page cannot be read: only once an hour
+down_after = 3                # ... after this many failed reads in a row (back to every_min as soon as it works)
+night = [0, 7]                # no reads of Sun Set, PadelBlast, Zii and Padel-Austria from 00:00 to 07:00 (Vienna), to spare their sites
 spot_alerts = "full"          # "full" = only when a FULL event gets a free spot · "any" = every time participants go down

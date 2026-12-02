@@ -47,7 +47,7 @@ WATCHERS = [
     ("🏆 Padel-Austria tournaments", "tournaments.yml", 100),
 ]
 CADENCE = {
-    "sunset_events.yml": "every 5 min", "free_courts.yml": "on request + urgent", "tournaments.yml": "hourly", "urgent": "checked every 5 min",
+    "sunset_events.yml": "every 15 min, not 0-7h", "free_courts.yml": "on request + urgent", "tournaments.yml": "hourly, not 0-7h", "urgent": "checked every 5 min",
     "meetup": "every 5 min",
 }
 CADENCE.update({k: v for k, v in W.get("bot", "cadence", {}).items() if k in CADENCE and isinstance(v, str)})
@@ -1555,7 +1555,7 @@ def status_text(info):
             out[i] = line
         else:
             out.append(line)
-    out += ["", "<i>events every 5 min · tournaments hourly</i>"]
+    out += ["", "<i>Sun Set, PadelBlast, Zii every 15 min (not 0-7h) · Meetup every 5 · tournaments hourly (not 0-7h)</i>"]
     return "\n".join(out)
 
 

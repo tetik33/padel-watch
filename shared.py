@@ -107,6 +107,17 @@ def state_file(name):
     return STATE_DIR / name
 
 
+def night_pause(now=None):
+    """True from 00:00 to 07:00 Vienna time ([sunset] night): Sun Set, PadelBlast, Zii and Padel-Austria are not read then."""
+    span = get("sunset", "night", [0, 7])
+    try:
+        start, end = int(span[0]), int(span[1])
+    except (TypeError, ValueError, IndexError):
+        return False
+    h = (now or dt.datetime.now(dt.timezone.utc)).astimezone(VIENNA).hour
+    return start <= h < end if start <= end else (h >= start or h < end)
+
+
 def prepare_state():
     """Creates state/ if it is missing. Called at the start of every program."""
     STATE_DIR.mkdir(exist_ok=True)

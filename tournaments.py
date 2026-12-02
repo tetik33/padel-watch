@@ -445,6 +445,9 @@ def main():
     if until and not forced:     # muted from the Telegram menu: the button still works, the hourly check waits
         print(f"Muted until {until.astimezone(TZ):%a %d.%m. %H:%M} Vienna time. Nothing checked, nothing saved.")
         return
+    if not forced and W.night_pause():   # the 🏆 Refresh button still works at night
+        print("Night pause (00:00-07:00): Padel-Austria is not read now, to spare their site.")
+        return
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = W.launch_browser(p)

@@ -26,7 +26,7 @@ SOURCES = {
             "url": W.get("community", "zii_url", "https://ziipadel.com/zii-padel/events"),
             "button": "Register on Zii Padel"},
 }
-EVERY_MIN = W.get("community", "every_min", 4)
+EVERY_MIN = W.get("community", "every_min", 15)
 ZII_CLOSE_HOURS = W.get("community", "zii_closes_hours", 24)   # Zii: registration closes this long before the start
 STATE_FILE = W.state_file("community_events.json")             # {source: {key: event}} from the last read
 SENT_FILE = W.state_file("community_messages.json")            # alerts sent: removed when their day is over
@@ -424,6 +424,9 @@ def main(now=None, pages=None):
     now = now or dt.datetime.now(TZ)
     if W.muted("community"):
         print("PadelBlast & Zii Padel are muted. Nothing checked.")
+        return 0
+    if pages is None and W.night_pause(now):
+        print("Night pause (00:00-07:00): PadelBlast & Zii are not read now, to spare their sites.")
         return 0
     if pages is None and not due(now):
         print(f"Read less than {EVERY_MIN} minutes ago, nothing to do.")

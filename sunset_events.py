@@ -81,6 +81,24 @@ MAX_EVENT_LINES = 40
 # "full" (default): a spot alert only when a FULL event gets a free spot (someone left, or places were added).
 # "any": an alert whenever the number of participants goes down (the old behaviour, many small alerts).
 SPOT_ALERTS = W.get("sunset", "spot_alerts", "full")
+EVERY_MIN = W.get("sunset", "every_min", 15)            # read the page at most this often
+DOWN_EVERY_MIN = W.get("sunset", "down_every_min", 60)  # ... and only this often while it cannot be read
+DOWN_AFTER = W.get("sunset", "down_after", 3)
+LAST_FILE = W.state_file("sunset_last.txt")             # time of the last read
+
+
+def read_gap(fails):
+    """Minutes between two reads: longer while the site is down, so we do not add to its traffic."""
+    return DOWN_EVERY_MIN if fails >= DOWN_AFTER else EVERY_MIN
+
+
+def due(now, fails=0):
+    """True when the last read is old enough (the workflow itself runs every 5 minutes)."""
+    try:
+        last = dt.datetime.fromisoformat(LAST_FILE.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return True
+    return (now - last).total_seconds() >= read_gap(fails) * 60 - 30
 CONDITIONS = ("new event · a full event gets a free spot" if SPOT_ALERTS != "any"
               else "new event · fewer participants than before")
 
@@ -368,6 +386,20 @@ def main():
         print(f"Muted until {until.astimezone(TZ):%a %d.%m. %H:%M} Vienna time. Nothing checked.")
         set_output("changed", "false")
         return
+    now = W.now_utc()
+    h = W.health_read("sunset")
+    fails = h["fails"] if h else 0
+    if os.environ.get("SUNSET_READ_GAP") == "1" and W.night_pause(now):     # set only in the workflow
+        print("Night pause (00:00-07:00): Sun Set is not read now, to spare their site.")
+        set_output("changed", "false")
+        return
+    if os.environ.get("SUNSET_READ_GAP") == "1" and not due(now, fails):
+        print(f"Read less than {read_gap(fails)} min ago" + (" (site down: hourly)" if fails >= DOWN_AFTER else "")
+              + ". Nothing checked this time.")
+        set_output("changed", "false")
+        return
+    LAST_FILE.parent.mkdir(exist_ok=True)
+    LAST_FILE.write_text(now.isoformat(timespec="seconds") + "\n", encoding="utf-8")
     try:
         text = read_page()
     except Exception as exc:  # noqa: BLE001

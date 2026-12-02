@@ -7,9 +7,9 @@ something useful shows up. Everything is controlled with the Telegram bot's butt
 
 | What | How often | Program |
 |---|---|---|
-| Sun Set events (sunsetpadel.at/events): new events, a free spot in a full event | every 5 min | `sunset_events.py` |
-| PadelBlast (Vienna Padel Community) and Zii Padel: registration open, a free spot in a full event | every 5 min (inside the Sun Set run) | `community_events.py` |
-| Padel-Austria tournaments (Wien, Starter, open) | hourly + button | `tournaments.py` |
+| Sun Set events (sunsetpadel.at/events): new events, a free spot in a full event | every 15 min, not 00-07 (hourly while the site is down) | `sunset_events.py` |
+| PadelBlast (Vienna Padel Community) and Zii Padel: registration open, a free spot in a full event | every 15 min, not 00-07 (inside the Sun Set run) | `community_events.py` |
+| Padel-Austria tournaments (Wien, Starter, open) | hourly, not 00-07 + button | `tournaments.py` |
 | Free 2-hour courts at Padeldome and other clubs | "Plan next week" + urgent search | `free_courts.py` |
 | Meetup padel events (group calendar + e-mails) | every 5 min, in Google | `backup/meetup_google_script.gs` |
 | WhatsApp "players wanted" posts (text, photo captions, edits) | live, on the Wispbyte server | `backup/whatsapp_server/` |
@@ -103,7 +103,7 @@ file here. They belong in the secrets above, in the Google script's Script prope
 | Job | Workflow file | Schedule |
 |---|---|---|
 | Telegram bot | `telegram_bot.yml` | every minute |
-| Sun Set events | `sunset_events.yml` | every 5 minutes |
+| Sun Set events (also PadelBlast and Zii) | `sunset_events.yml` | every 5 minutes (the sites themselves are read every 15, not at night) |
 
 URL: `https://api.github.com/repos/<user>/padel-watch/actions/workflows/<workflow file>/dispatches`,
 method POST, body `{"ref":"main"}`, header `Authorization: Bearer <GitHub token>`.
