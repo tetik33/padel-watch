@@ -1,11 +1,11 @@
-# tournaments · 2026-12-02 12:31 UTC · 192 files · 931 KB downloaded
-script     ok         400.3 KB  padel-austria.at/assets/application-f3e2e1f7.js
+# tournaments · 2026-12-02 12:34 UTC · 192 files · 943 KB downloaded
+script     ok         400.4 KB  padel-austria.at/assets/application-f3e2e1f7.js
 script     ok         163.7 KB  www.googletagmanager.com/gtag/js?id
 stylesheet ok          59.9 KB  padel-austria.at/assets/application-e0a60084.css
-font       ok          34.6 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok          23.2 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
-font       ok          22.9 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok          16.3 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok          42.2 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
+font       ok          23.1 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
+font       ok          22.5 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
+font       ok          20.1 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
 document   ok          16.2 KB  padel-austria.at/tournaments?page
 document   ok          16.1 KB  padel-austria.at/tournaments?page
 document   ok          16.0 KB  padel-austria.at/tournaments?page
@@ -20,8 +20,8 @@ document   ok          12.5 KB  padel-austria.at/tournaments?page
 document   ok          12.5 KB  padel-austria.at/tournaments?page
 script     ok          10.2 KB  static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092
 stylesheet ok           5.8 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
-stylesheet ok           3.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.css
-stylesheet ok           2.2 KB  fonts.googleapis.com/css?display&family
+stylesheet ok           3.3 KB  padel-austria.at/assets/lexxy-content-9fd5a900.css
+stylesheet ok           2.1 KB  fonts.googleapis.com/css?display&family
 other      ok           1.9 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           1.5 KB  padel-austria.at/assets/lexxy-variables-3fef4323.css
 stylesheet ok           0.6 KB  padel-austria.at/assets/lexxy-db35c539.css
@@ -48,8 +48,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -62,8 +62,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -76,8 +76,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -90,8 +90,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -104,8 +104,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -118,8 +118,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -132,8 +132,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -146,8 +146,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -160,8 +160,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -174,8 +174,8 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-db35c539.css
 stylesheet ok           0.0 KB  padel-austria.at/assets/application-e0a60084.css
@@ -188,6 +188,6 @@ stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-content-9fd5a900.c
 stylesheet ok           0.0 KB  padel-austria.at/assets/lexxy-editor-2f12a786.css
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
 font       ok           0.0 KB  fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
-font       ok           0.0 KB  fonts.gstatic.com/l/font?kit&skey&v
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMaxKUBGEe.woff2
+font       ok           0.0 KB  fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2
 other      ok           0.0 KB  padel-austria.at/favicon-32x32.png
