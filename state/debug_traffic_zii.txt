@@ -1,4 +1,4 @@
-# zii · 2026-12-02 09:05 UTC · 60 files · 396 KB downloaded
+# zii · 2026-12-02 09:21 UTC · 60 files · 396 KB downloaded
 other      ok          65.6 KB  ziipadel.com/brand/zii-padel-dark.jpeg
 other      ok          65.6 KB  ziipadel.com/brand/zii-padel-dark.jpeg
 script     ok          62.9 KB  ziipadel.com/_next/static/chunks/3794-edefa97c22bd437e.js
@@ -25,8 +25,8 @@ script     ok           2.2 KB  ziipadel.com/_next/static/chunks/webpack-a3852e5
 fetch      ok           2.2 KB  ziipadel.com/zii-padel/events?_rsc
 fetch      ok           2.1 KB  ziipadel.com/register?_rsc
 fetch      ok           2.1 KB  ziipadel.com/login?_rsc
-fetch      ok           2.1 KB  ziipadel.com/gallery?_rsc
 script     ok           2.1 KB  ziipadel.com/_next/static/chunks/app/about/page-4af95cc9f54fe9d4.js
+fetch      ok           2.1 KB  ziipadel.com/gallery?_rsc
 fetch      ok           2.0 KB  ziipadel.com/merch?_rsc
 script     ok           1.9 KB  ziipadel.com/_next/static/chunks/app/connect/page-e9adb371f14e9d08.js
 script     ok           1.8 KB  ziipadel.com/_next/static/chunks/app/zii-padel/rankings/page-cc286afe796b8761.js
@@ -34,13 +34,13 @@ script     ok           1.2 KB  ziipadel.com/_next/static/chunks/app/layout-628f
 script     ok           1.0 KB  ziipadel.com/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js
 fetch      ok           0.8 KB  ziipadel.com/zii-padel?_rsc
 fetch      ok           0.8 KB  ziipadel.com/about?_rsc
-fetch      ok           0.8 KB  ziipadel.com/zii-padel/events?_rsc
 fetch      ok           0.8 KB  ziipadel.com/zii-padel/rankings?_rsc
+fetch      ok           0.8 KB  ziipadel.com/zii-padel/events?_rsc
+fetch      ok           0.8 KB  ziipadel.com/merch?_rsc
 fetch      ok           0.8 KB  ziipadel.com/register?_rsc
 fetch      ok           0.8 KB  ziipadel.com/login?_rsc
-fetch      ok           0.8 KB  ziipadel.com/merch?_rsc
-fetch      ok           0.8 KB  ziipadel.com/gallery?_rsc
 fetch      ok           0.8 KB  ziipadel.com/connect?_rsc
+fetch      ok           0.8 KB  ziipadel.com/gallery?_rsc
 script     ok           0.7 KB  ziipadel.com/_next/static/chunks/main-app-e7ff091377059321.js
 script     ok           0.7 KB  ziipadel.com/_next/static/chunks/app/register/page-869c9a953b69ac46.js
 script     ok           0.7 KB  ziipadel.com/_next/static/chunks/app/login/page-e92a6ee6acd4fb0a.js
