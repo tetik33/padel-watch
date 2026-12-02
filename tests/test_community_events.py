@@ -131,8 +131,12 @@ C.main(dt.datetime(2026, 12, 1, 9, 10, tzinfo=C.TZ), {"padelblast": (pb3 + new, 
 check(any("#11" in t for s, t, u in out), "unsent alert is tried again")
 # read only every N minutes
 C.LAST_FILE.write_text(dt.datetime(2026, 12, 1, 9, 10, tzinfo=C.TZ).isoformat())
-check(not C.due(dt.datetime(2026, 12, 1, 9, 12, tzinfo=C.TZ)) and C.due(dt.datetime(2026, 12, 1, 9, 15, tzinfo=C.TZ)),
-      "pages read at every run of the Sun Set workflow (every 5 minutes)")
+check(not C.due(dt.datetime(2026, 12, 1, 9, 15, tzinfo=C.TZ)) and C.due(dt.datetime(2026, 12, 1, 9, 25, tzinfo=C.TZ)),
+      "pages read every 15 minutes")
+import shared as W
+check(W.night_pause(dt.datetime(2026, 12, 1, 3, 0, tzinfo=C.TZ)) and W.night_pause(dt.datetime(2026, 12, 1, 0, 0, tzinfo=C.TZ))
+      and not W.night_pause(dt.datetime(2026, 12, 1, 7, 0, tzinfo=C.TZ)) and not W.night_pause(dt.datetime(2026, 12, 1, 23, 59, tzinfo=C.TZ)),
+      "night pause 00:00-07:00 Vienna")
 
 # ---- the card finder in a real browser (fake page, no internet)
 try:
