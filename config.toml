@@ -134,6 +134,7 @@ zii_closes_hours = 24         # Zii closes registration this long before the sta
 # ------------------------------------------------------------------------------------------
 [sunset]                      # Sun Set events (read every 15 minutes inside the 5-minute workflow, not at night)
 url = "https://sunsetpadel.at/events"
+data_url = "https://sunsetpadel.at/.netlify/functions/events"   # the small data file the page fills itself from (read first)
 every_min = 15                # read the page at most this often
 down_every_min = 60           # while the page cannot be read: only once an hour
 down_after = 3                # ... after this many failed reads in a row (back to every_min as soon as it works)

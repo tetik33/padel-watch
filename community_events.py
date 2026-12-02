@@ -345,6 +345,7 @@ def read_pages(sources):
                 page = browser.new_page(locale="en-GB", timezone_id="Europe/Vienna")
                 page.route("**/*", lambda route: route.abort()
                            if route.request.resource_type in ("image", "font", "media") else route.continue_())
+                log = W.traffic_log(page, source)     # what the page downloads (state/debug_traffic_<source>.txt)
                 try:
                     page.goto(SOURCES[source]["url"], wait_until="domcontentloaded", timeout=45000)
                     # the list is filled a moment later: wait for a count like "8/12" or the "no events" text
@@ -361,6 +362,7 @@ def read_pages(sources):
                 except Exception as exc:  # noqa: BLE001
                     out[source] = (None, f"{type(exc).__name__}: {str(exc).splitlines()[0][:100]}")
                 finally:
+                    log()
                     page.close()
         finally:
             browser.close()

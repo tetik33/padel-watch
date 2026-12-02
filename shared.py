@@ -173,6 +173,41 @@ def save_files(message, add=(), remove=()):
         time.sleep(1 + attempt)
     raise RuntimeError("push failed")
 
+def traffic_log(page, name):
+    """Notes every file a page downloads. Returns write(): saves state/debug_traffic_<name>.txt
+    (biggest first, no query values, so no keys land in the repo). Only a log: it never stops a check."""
+    rows = []
+
+    def done(req, status="ok"):
+        try:
+            size = req.sizes().get("responseBodySize", 0) if status == "ok" else 0
+        except Exception:  # noqa: BLE001
+            size = 0
+        rows.append((req.resource_type, status, size, req.url))
+    try:
+        page.on("requestfinished", done)
+        page.on("requestfailed", lambda req: done(req, "skipped"))
+    except Exception:  # noqa: BLE001
+        pass
+
+    def write():
+        try:
+            out, total = [], 0
+            for kind, status, size, url in sorted(rows, key=lambda r: -(r[2] or 0)):
+                u = urllib.parse.urlsplit(url)
+                q = ("?" + "&".join(sorted({k for k, _ in urllib.parse.parse_qsl(u.query, keep_blank_values=True)}))
+                     if u.query else "")
+                total += size or 0
+                out.append(f"{kind:<10} {status:<7} {(size or 0) / 1024:8.1f} KB  {u.netloc}{u.path}{q}")
+            head = (f"# {name} · {now_utc():%Y-%m-%d %H:%M} UTC · {len(rows)} files · "
+                    f"{total / 1024:.0f} KB downloaded")
+            STATE_DIR.mkdir(exist_ok=True)
+            (STATE_DIR / f"debug_traffic_{name}.txt").write_text(head + "\n" + "\n".join(out) + "\n", encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
+    return write
+
+
 def launch_browser(p):
     """Starts Chrome. On GitHub, Google Chrome is already installed, so no browser download is needed.
     Falls back to Playwright's own Chromium (for example on a computer without Chrome)."""

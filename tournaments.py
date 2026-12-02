@@ -452,6 +452,10 @@ def main():
     with sync_playwright() as p:
         browser = W.launch_browser(p)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
+        # Skip images, fonts and videos: only the text is needed, and it keeps the load on their site small.
+        page.route("**/*", lambda route: route.abort()
+                   if route.request.resource_type in ("image", "font", "media") else route.continue_())
+        log = W.traffic_log(page, "tournaments")
         try:
             run(page)
         except Exception as exc:  # noqa: BLE001
@@ -467,6 +471,7 @@ def main():
         else:
             PROGRESS.finish()                    # the list is there: the waiting message goes
         finally:
+            log()
             browser.close()
 
 

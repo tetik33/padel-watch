@@ -85,20 +85,78 @@ EVERY_MIN = W.get("sunset", "every_min", 15)            # read the page at most 
 DOWN_EVERY_MIN = W.get("sunset", "down_every_min", 60)  # ... and only this often while it cannot be read
 DOWN_AFTER = W.get("sunset", "down_after", 3)
 LAST_FILE = W.state_file("sunset_last.txt")             # time of the last read
-TRAFFIC_FILE = W.state_file("debug_sunset.txt")         # what one read downloads (to keep the load on their site small)
+# The events page fills itself from this small data file (5.8 KB instead of 148 KB for the whole page,
+# and 1 call on their server instead of 3). If it ever fails or looks different, the page is read as before.
+DATA_URL = W.get("sunset", "data_url", "https://sunsetpadel.at/.netlify/functions/events")
+HIDDEN = {"DRAFT", "ARCHIVED", "DELETED", "HIDDEN", "UNPUBLISHED"}
 
 
-def traffic_report(rows):
-    """[(type, status, bytes, url)] -> text: one line per file, biggest first, no query values (no keys in the repo)."""
-    import urllib.parse as up
-    out, total = [], 0
-    for kind, status, size, url in sorted(rows, key=lambda r: -(r[2] or 0)):
-        u = up.urlsplit(url)
-        q = "?" + "&".join(sorted({k for k, _ in up.parse_qsl(u.query, keep_blank_values=True)})) if u.query else ""
-        total += size or 0
-        out.append(f"{kind:<10} {status:<7} {(size or 0) / 1024:8.1f} KB  {u.netloc}{u.path}{q}")
-    head = f"# one read of {URL} · {W.now_utc():%Y-%m-%d %H:%M} UTC · {len(rows)} files · {total / 1024:.0f} KB downloaded"
-    return head + "\n" + "\n".join(out) + "\n"
+def _when(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        d = dt.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)).astimezone(TZ)
+
+
+def _price(value):
+    if isinstance(value, bool) or value in (None, ""):
+        return ""
+    if isinstance(value, (int, float)):
+        return (f"{value:g}" if float(value).is_integer() else f"{value:.2f}".replace(".", ",")) + " €"
+    return str(value).strip()
+
+
+def events_from_data(data, now=None):
+    """{title: info} like parse_events, from the data file. None when it does not look like the events list."""
+    now = (now or W.now_utc()).astimezone(TZ)
+    items = data
+    if isinstance(data, dict):
+        items = next((v for k in ("events", "data", "items") if isinstance(v := data.get(k), list)), None)
+    if not isinstance(items, list):
+        return None
+    good = [x for x in items if isinstance(x, dict) and isinstance(x.get("title"), str) and _when(x.get("date"))]
+    if items and not good:
+        return None                                   # entries without title or date: the format changed
+    events = {}
+    for x in sorted(good, key=lambda x: _when(x["date"])):
+        start, end = _when(x["date"]), _when(x.get("endDate"))
+        if start < now or str(x.get("status") or "").upper() in HIDDEN:
+            continue
+        pub = _when(x.get("publishAt"))
+        if pub and pub > now:                         # not shown on the website yet
+            continue
+        count = (x.get("_count") or {}).get("participants") if isinstance(x.get("_count"), dict) else None
+        cap = x.get("maxParticipants")
+        where = x.get("location")
+        if isinstance(where, dict):
+            where = where.get("name") or ""
+        events[x["title"].strip()] = {
+            "when": f"{start:%A} {start.day} {start:%B} at {start:%H:%M}" + (f" - {end:%H:%M}" if end else ""),
+            "where": str(where or "").strip()[:60],
+            "count": count if isinstance(count, int) else None,
+            "cap": cap if isinstance(cap, int) else None,
+            "price": _price(x.get("price")),
+        }
+    return events
+
+
+def read_data():
+    """The events from the data file, or None (then the page is read with a browser as before)."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(DATA_URL, headers={"Accept": "application/json",
+                                                        "User-Agent": "padel-watch (checks every 15 min)"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            events = events_from_data(json.loads(r.read().decode("utf-8")))
+    except Exception as exc:  # noqa: BLE001
+        print(f"Data file not readable ({type(exc).__name__}): reading the page instead.")
+        return None
+    if events is None:
+        print("Data file looks different: reading the page instead.")
+    return events
 
 
 def read_gap(fails):
@@ -353,19 +411,6 @@ def read_page():
         browser = W.launch_browser(p)
         try:
             page = browser.new_page()
-            rows = []
-
-            def done(req, status="ok"):
-                try:
-                    size = req.sizes().get("responseBodySize", 0) if status == "ok" else 0
-                except Exception:  # noqa: BLE001
-                    size = 0
-                rows.append((req.resource_type, status, size, req.url))
-            try:                                   # only a log of what was downloaded: never stops the read
-                page.on("requestfinished", done)
-                page.on("requestfailed", lambda req: done(req, "skipped"))
-            except Exception:  # noqa: BLE001
-                pass
             # Skip images, fonts and videos: we only need the text, and this
             # keeps the load on the website small.
             page.route(
@@ -401,10 +446,6 @@ def read_page():
                 LINKS[:] = []
             global LAST_TITLE
             LAST_TITLE = page.title()
-            try:
-                TRAFFIC_FILE.write_text(traffic_report(rows), encoding="utf-8")
-            except Exception:  # noqa: BLE001
-                pass
             return text
         finally:
             browser.close()
@@ -431,13 +472,16 @@ def main():
         return
     LAST_FILE.parent.mkdir(exist_ok=True)
     LAST_FILE.write_text(now.isoformat(timespec="seconds") + "\n", encoding="utf-8")
-    try:
-        text = read_page()
-    except Exception as exc:  # noqa: BLE001
-        W.health_report("sunset", False, f"{type(exc).__name__}: {str(exc)[:80]}")
-        raise
-
-    events = parse_events(text)
+    events = read_data()
+    if events is not None:
+        print(f"Read from the data file: {len(events)} upcoming events.")
+    else:
+        try:
+            text = read_page()
+        except Exception as exc:  # noqa: BLE001
+            W.health_report("sunset", False, f"{type(exc).__name__}: {str(exc)[:80]}")
+            raise
+        events = parse_events(text)
     if events is None:
         # Fail loudly (a failed run is marked in the status message) if the page looks broken.
         print("Page looks empty or changed, the script may need a fix.")

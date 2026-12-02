@@ -1412,6 +1412,7 @@ def main():
             if route.request.resource_type in ("image", "font", "media")
             else route.continue_(),
         )
+        log = W.traffic_log(page, "courts")
         try:
             run_all(page)
         except SystemExit as exc:
@@ -1427,6 +1428,7 @@ def main():
         else:
             PROGRESS.finish()                  # the answer is there: the waiting message goes
         finally:
+            log()
             browser.close()
 
 
