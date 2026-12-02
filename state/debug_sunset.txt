@@ -1,14 +1,14 @@
-# one read of https://sunsetpadel.at/events · 2026-12-02 08:45 UTC · 23 files · 148 KB downloaded
+# one read of https://sunsetpadel.at/events · 2026-12-02 09:01 UTC · 23 files · 148 KB downloaded
 script     ok         108.8 KB  sunsetpadel.at/assets/index-as2qSs-4.js
 stylesheet ok          13.1 KB  sunsetpadel.at/assets/index-CEXWK8Dx.css
 script     ok           7.2 KB  sunsetpadel.at/assets/select-CxrGjQWn.js
 fetch      ok           5.8 KB  sunsetpadel.at/.netlify/functions/events
-script     ok           3.6 KB  sunsetpadel.at/assets/useQuery-BwFSSy9F.js
+script     ok           3.5 KB  sunsetpadel.at/assets/useQuery-BwFSSy9F.js
 script     ok           1.4 KB  sunsetpadel.at/assets/Events-CkPsO0sI.js
-document   ok           1.4 KB  sunsetpadel.at/events
+document   ok           1.3 KB  sunsetpadel.at/events
 stylesheet ok           1.3 KB  fonts.googleapis.com/css2?display&family
 script     ok           1.0 KB  sunsetpadel.at/assets/card-B9OP2V_y.js
-script     ok           0.8 KB  sunsetpadel.at/assets/EventSortSelect-CiCUUKHF.js
+script     ok           0.9 KB  sunsetpadel.at/assets/EventSortSelect-CiCUUKHF.js
 script     ok           0.8 KB  sunsetpadel.at/assets/badge-gezxt7w9.js
 script     ok           0.7 KB  sunsetpadel.at/assets/EventCard-DHQaMeLZ.js
 script     ok           0.6 KB  sunsetpadel.at/assets/api-Daif0k4u.js
