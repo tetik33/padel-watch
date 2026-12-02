@@ -85,6 +85,20 @@ EVERY_MIN = W.get("sunset", "every_min", 15)            # read the page at most 
 DOWN_EVERY_MIN = W.get("sunset", "down_every_min", 60)  # ... and only this often while it cannot be read
 DOWN_AFTER = W.get("sunset", "down_after", 3)
 LAST_FILE = W.state_file("sunset_last.txt")             # time of the last read
+TRAFFIC_FILE = W.state_file("debug_sunset.txt")         # what one read downloads (to keep the load on their site small)
+
+
+def traffic_report(rows):
+    """[(type, status, bytes, url)] -> text: one line per file, biggest first, no query values (no keys in the repo)."""
+    import urllib.parse as up
+    out, total = [], 0
+    for kind, status, size, url in sorted(rows, key=lambda r: -(r[2] or 0)):
+        u = up.urlsplit(url)
+        q = "?" + "&".join(sorted({k for k, _ in up.parse_qsl(u.query, keep_blank_values=True)})) if u.query else ""
+        total += size or 0
+        out.append(f"{kind:<10} {status:<7} {(size or 0) / 1024:8.1f} KB  {u.netloc}{u.path}{q}")
+    head = f"# one read of {URL} · {W.now_utc():%Y-%m-%d %H:%M} UTC · {len(rows)} files · {total / 1024:.0f} KB downloaded"
+    return head + "\n" + "\n".join(out) + "\n"
 
 
 def read_gap(fails):
@@ -339,6 +353,19 @@ def read_page():
         browser = W.launch_browser(p)
         try:
             page = browser.new_page()
+            rows = []
+
+            def done(req, status="ok"):
+                try:
+                    size = req.sizes().get("responseBodySize", 0) if status == "ok" else 0
+                except Exception:  # noqa: BLE001
+                    size = 0
+                rows.append((req.resource_type, status, size, req.url))
+            try:                                   # only a log of what was downloaded: never stops the read
+                page.on("requestfinished", done)
+                page.on("requestfailed", lambda req: done(req, "skipped"))
+            except Exception:  # noqa: BLE001
+                pass
             # Skip images, fonts and videos: we only need the text, and this
             # keeps the load on the website small.
             page.route(
@@ -374,6 +401,10 @@ def read_page():
                 LINKS[:] = []
             global LAST_TITLE
             LAST_TITLE = page.title()
+            try:
+                TRAFFIC_FILE.write_text(traffic_report(rows), encoding="utf-8")
+            except Exception:  # noqa: BLE001
+                pass
             return text
         finally:
             browser.close()

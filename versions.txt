@@ -1,16 +1,16 @@
-# Padel Watch update 2026-12-02 Z · one stamp per code file (written with every update, do not edit)
+# Padel Watch update 2026-12-02 AA · one stamp per code file (written with every update, do not edit)
 a8274a60 community_events.py
 627c53c2 community_list.py
 2cea1e8a free_courts.py
 e134bfa3 shared.py
-7501d219 sunset_events.py
+389f46d0 sunset_events.py
 43bda57d telegram_bot.py
 b55e5d44 tournaments.py
-2bb827cb .github/workflows/free_courts.yml
-9a9cd30d .github/workflows/sunset_events.yml
-f1f0c76d .github/workflows/telegram_bot.yml
+c808977f .github/workflows/free_courts.yml
+f8cc745c .github/workflows/sunset_events.yml
+722eb38c .github/workflows/telegram_bot.yml
 4d53276f .github/workflows/tests.yml
-3a08b1e3 .github/workflows/tournaments.yml
+55b2b53d .github/workflows/tournaments.yml
 ffac4608 backup/whatsapp_server/core.js
 4953e25b backup/whatsapp_server/index.js
 fcf9ea76 backup/padelzone/padelzone_check.py
