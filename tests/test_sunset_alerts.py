@@ -35,6 +35,7 @@ CK.SPOT_ALERTS = "full"
 PAGE = "\n".join(["Sun Set", "Upcoming Events",
                   "Ladies Night 03.12", "Wednesday, 03.12.2026 at 19:00 (Austria)", "Sun Set Padel", "Fun",
                   "19 / 20 participants", "25 €", "Past Events"])
+CK.read_data = lambda: None   # the data file is tested in test_sunset_data.py
 CK.read_page = lambda: PAGE
 CK.set_output = lambda n, v: None
 open(CK.SNAP, "w").write("Ladies Night 03.12 | 20 / 20\n")

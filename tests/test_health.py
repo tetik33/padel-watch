@@ -56,6 +56,7 @@ orig = W.health_report
 W.health_report = lambda name, ok, detail="", threshold=2, send=None, now=None: orig(name, ok, detail, threshold, send or W.telegram, now)
 CK.set_output = lambda n, v: None
 os.chdir(tempfile.mkdtemp()); os.makedirs("state", exist_ok=True)
+CK.read_data = lambda: None   # the data file is tested in test_sunset_data.py
 CK.read_page = lambda: "maintenance"
 for i in range(3):
     try:

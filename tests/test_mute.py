@@ -119,6 +119,7 @@ import sunset_events as CK
 import tournaments as EV
 out = []
 CK.set_output = lambda n, v: out.append((n, v))
+CK.read_data = lambda: None   # the data file is tested in test_sunset_data.py
 CK.read_page = lambda: (_ for _ in ()).throw(AssertionError("page must not be read while muted"))
 CK.main()
 check(("changed", "false") in out, "sunset_events.py skips the run while muted")
