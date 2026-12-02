@@ -51,4 +51,4 @@ jobs:
       - name: Save snapshot
         if: success() || failure()      # also after a failed check, so the "page looks different" counter is kept
         # saves the memory files; if another run saved at the same moment, our change goes on top of the newest version
-        run: python3 -c "import shared; shared.save_files('Update court snapshot', ['state/free_courts.txt', 'state/urgent_reported.txt', 'state/health_courts.txt', 'state/overview.json', 'state/urgent_board.json'])"
+        run: python3 -c "import shared; shared.save_files('Update court snapshot', ['state/free_courts.txt', 'state/debug_traffic_courts.txt', 'state/urgent_reported.txt', 'state/health_courts.txt', 'state/overview.json', 'state/urgent_board.json'])"

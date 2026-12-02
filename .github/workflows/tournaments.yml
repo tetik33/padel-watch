@@ -53,4 +53,4 @@ jobs:
       - name: Save state
         if: success() || failure()      # also after a failed check, so the "page looks different" counter is kept
         # saves the memory files; if another run saved at the same moment, our change goes on top of the newest version
-        run: python3 -c "import shared; shared.save_files('Update Padel Austria events state', ['state/tournaments.txt', 'state/health_events.txt', 'state/last_tournaments.json', 'state/tournaments_sent.json'])"
+        run: python3 -c "import shared; shared.save_files('Update Padel Austria events state', ['state/tournaments.txt', 'state/debug_traffic_tournaments.txt', 'state/health_events.txt', 'state/last_tournaments.json', 'state/tournaments_sent.json'])"
