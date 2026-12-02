@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 20          # a stuck run is stopped instead of blocking the next checks
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main             # the newest files at the start of the run (a queued run would otherwise get older ones)
 
       - uses: actions/setup-python@v6
         with:

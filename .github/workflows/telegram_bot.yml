@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main             # the newest files at the start of the run (a queued run would otherwise get older ones)
 
       - name: Check Telegram for new messages
         env:
