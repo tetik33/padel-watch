@@ -4,7 +4,7 @@
   "where": "The Dome Stadlau",
   "count": 19,
   "cap": 20,
-  "price": "20",
+  "price": "20 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-03"
  },
@@ -13,7 +13,7 @@
   "where": "The Dome Stadlau",
   "count": 40,
   "cap": 40,
-  "price": "20",
+  "price": "20 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-05"
  },
@@ -22,7 +22,7 @@
   "where": "The Dome Stadlau",
   "count": 32,
   "cap": 32,
-  "price": "24",
+  "price": "24 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-06"
  },
@@ -31,7 +31,7 @@
   "where": "The Dome Stadlau",
   "count": 20,
   "cap": 20,
-  "price": "17",
+  "price": "17 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-10"
  },
@@ -40,7 +40,7 @@
   "where": "Padelzone Sporthotel",
   "count": 48,
   "cap": 48,
-  "price": "70",
+  "price": "70 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-12"
  },
@@ -49,7 +49,7 @@
   "where": "Padelzone Sporthotel",
   "count": 23,
   "cap": 64,
-  "price": "0",
+  "price": "0 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-12"
  }
