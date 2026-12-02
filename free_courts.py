@@ -1407,6 +1407,7 @@ def main():
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         # No page.route() here: it would switch off the browser cache, and the club's code and styles would be
         # downloaded again for every day (40 MB per check instead of about 2). Images are off in W.launch_browser.
+        W.skip_extras(page)
         log = W.traffic_log(page, "courts")
         try:
             run_all(page)

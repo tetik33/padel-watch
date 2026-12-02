@@ -454,6 +454,7 @@ def main():
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         # No page.route() here: it would switch off the browser cache, and their 400 KB code would be downloaded
         # again for every page of the list. Images are switched off in W.launch_browser.
+        W.skip_extras(page)
         log = W.traffic_log(page, "tournaments")
         try:
             run(page)

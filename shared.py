@@ -208,6 +208,21 @@ def traffic_log(page, name):
     return write
 
 
+SKIP_URLS = ["*.woff", "*.woff2", "*.ttf", "*.otf", "*.woff?*", "*.woff2?*", "*.ttf?*",
+             "*googletagmanager.com*", "*google-analytics.com*", "*cloudflareinsights.com*"]
+
+
+def skip_extras(page):
+    """Fonts and trackers are not loaded (some sites send them again for every page). Done through Chrome itself,
+    so the browser cache keeps working (page.route() would switch it off). Never stops a check."""
+    try:
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Network.enable")
+        cdp.send("Network.setBlockedURLs", {"urls": SKIP_URLS})
+    except Exception as exc:  # noqa: BLE001
+        print(f"NOTE: fonts are loaded this time ({type(exc).__name__}).")
+
+
 def launch_browser(p):
     """Starts Chrome. On GitHub, Google Chrome is already installed, so no browser download is needed.
     Falls back to Playwright's own Chromium (for example on a computer without Chrome).
