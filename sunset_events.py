@@ -104,6 +104,8 @@ def _when(value):
 def _price(value):
     if isinstance(value, bool) or value in (None, ""):
         return ""
+    if isinstance(value, str) and re.fullmatch(r"\s*\d+(?:[.,]\d+)?\s*", value):   # "20" -> 20
+        value = float(value.replace(",", "."))
     if isinstance(value, (int, float)):
         return (f"{value:g}" if float(value).is_integer() else f"{value:.2f}".replace(".", ",")) + " €"
     return str(value).strip()

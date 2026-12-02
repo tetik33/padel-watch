@@ -199,6 +199,146 @@ def zii_open(ev):
 PARSERS = {"padelblast": (parse_padelblast, padelblast_open), "zii": (parse_zii, zii_open)}
 
 
+# ---- the sites' own data files (read first: a fraction of the whole page, see state/debug_traffic_*.txt) ----
+def _community_id():
+    m = re.search(r"communityId=([0-9a-f]+)", SOURCES["padelblast"]["url"])
+    return m.group(1) if m else ""
+
+
+API = {"padelblast": W.get("community", "padelblast_api",
+                           "https://api.padelblast.co/api/tournaments?communityId=" + _community_id()),
+       "zii": W.get("community", "zii_api", "https://ziipadel.com/api/events")}
+FORMATS = {"americana": "Americano", "americano": "Americano", "mexicana": "Mexicano", "mexicano": "Mexicano",
+           "roundrobin": "Round robin", "swiss": "Swiss"}
+
+
+def _local(value):
+    try:
+        d = dt.datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return (d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)).astimezone(TZ)
+
+
+def _status(value):
+    return str(value or "").replace("_", " ").strip().capitalize()
+
+
+def api_padelblast(item):
+    start, end = _local(item.get("startDate")), _local(item.get("endDate"))
+    name = nice(str(item.get("name") or ""))
+    if not start or not name or not item.get("_id"):
+        return None
+    teams = str(item.get("participantRegister") or "").lower() == "team"
+    courts = sum(len(g) for g in item.get("groupCourts") or [] if isinstance(g, list))
+    players = item.get("players") if isinstance(item.get("players"), list) else []
+    club = item.get("club") if isinstance(item.get("club"), dict) else {}
+    fmt = str(item.get("format") or "").lower()
+    rating = (f"{item['minRating']}–{item['maxRating']}"
+              if isinstance(item.get("minRating"), int) and isinstance(item.get("maxRating"), int) else "")
+    ev = {"title": name, "day": start.date().isoformat(), "start": f"{start:%H:%M}", "end": f"{end:%H:%M}" if end else "",
+          "place": nice(re.sub(r",\s*(Vienna|Wien)\b.*$", "", str(club.get("name") or ""))), "rating": rating,
+          "kind": (FORMATS.get(fmt, fmt.capitalize()) + (" · doubles" if teams else " · singles")) if fmt else "",
+          "count": (item.get("teamsCount") if teams else len(players)),
+          "cap": (courts * (2 if teams else 4)) or None, "unit": "teams" if teams else "players",
+          "status": _status(item.get("status")),
+          "url": f"https://padelblast.co/tournaments/{item['_id']}/overview", "price": W.euro(item.get("price"))}
+    if not isinstance(ev["count"], int):
+        ev["count"] = None
+    return ev
+
+
+def api_zii(item):
+    start, end = _local(item.get("eventDate")), _local(item.get("endDate"))
+    name = nice(str(item.get("name") or ""))
+    if not start or not name or not item.get("id") or item.get("isTest") is True:
+        return None
+    teams = "TOURNAMENT" in str(item.get("eventType") or "").upper()     # a cup: 2 players per team
+    count, cap = item.get("confirmedCount"), item.get("participantLimit")
+    count = (count // 2 if teams else count) if isinstance(count, int) else None
+    cap = (cap // 2 if teams else cap) if isinstance(cap, int) else None
+    wl, wc = item.get("waitlistLimit"), item.get("waitlistCount")
+    status = str(item.get("status") or "").upper()
+    price = item.get("priceMinor")
+    place = clean(str(item.get("location") or ""))
+    return {"title": name, "day": start.date().isoformat(), "start": f"{start:%H:%M}", "end": f"{end:%H:%M}" if end else "",
+            "place": "location: coming soon" if re.search(r"(?i)coming soon|tba|tbd", place) else place,
+            "rating": "", "kind": "", "count": count, "cap": cap, "unit": "teams" if teams else "players",
+            "waitlist": f"{wc} / {wl}" if not teams and isinstance(wl, int) and wl > 0 and isinstance(wc, int) else "",
+            "status": "Booking open" if status == "SCHEDULED" else _status(status),
+            "url": f"https://ziipadel.com/zii-padel/events/{item['id']}",
+            "price": W.euro(f"€ {price / 100:.2f}") if isinstance(price, int) else ""}
+
+
+def from_api(source, data):
+    """The site's data file -> {key: event} like parse_cards. None when it does not look as expected."""
+    items = data.get("events") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return None
+    convert = api_padelblast if source == "padelblast" else api_zii
+    out = {}
+    for item in items:
+        ev = convert(item) if isinstance(item, dict) else None
+        if ev:
+            ev["open"] = PARSERS[source][1](ev)
+            out[ev["url"]] = ev
+    if items and not out:
+        return None                                     # entries we cannot read: the format changed
+    if source == "padelblast":
+        # The maximum is worked out from the courts (4 players or 2 teams per court). If that looks impossible
+        # for an event that is still open (no courts, or more people than places), the page is read instead.
+        for ev in out.values():
+            if re.search(r"(?i)complet|cancel", ev["status"]):
+                continue
+            if not ev["cap"] or (ev["count"] is not None and ev["count"] > ev["cap"]):
+                print(f"PadelBlast: places of '{ev['title']}' unclear in the data file.")
+                return None
+    return out
+
+
+KEEP_TEXT = ("title", "place", "kind", "rating")   # an event already known keeps the words it had in its messages
+
+
+def keep_known_text(events, old):
+    """Events read from the data file that were already known keep their title, place and 🎯 line exactly
+    as before, so no message changes its look. Only numbers and status come from the data file."""
+    for key, ev in events.items():
+        o = (old or {}).get(key) or {}
+        for f in KEEP_TEXT:
+            if o.get(f):
+                ev[f] = o[f]
+    return events
+
+
+def read_api(source):
+    """{key: event} from the data file, or None (then the page is read with a browser as before)."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(API[source], headers={"Accept": "application/json",
+                                                           "User-Agent": "padel-watch (checks every 15 min)"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            events = from_api(source, json.loads(r.read().decode("utf-8")))
+    except Exception as exc:  # noqa: BLE001
+        print(f"{SOURCES[source]['name']}: data file not readable ({type(exc).__name__}), reading the page instead.")
+        return None
+    if events is None:
+        print(f"{SOURCES[source]['name']}: data file looks different, reading the page instead.")
+    return events
+
+
+def read_all():
+    """{source: (cards, text)} like read_pages; a source read from its data file gives ("data", events)."""
+    out = {}
+    for source in SOURCES:
+        events = read_api(source)
+        if events is not None:
+            out[source] = ("data", events)
+    rest = [s for s in SOURCES if s not in out]
+    if rest:
+        out.update(read_pages(rest))
+    return out
+
+
 def parse_cards(source, cards, today):
     """[{text, href}] -> {key: event}. The key is the event's link, or title + day."""
     parse, is_open = PARSERS[source]
@@ -433,7 +573,7 @@ def main(now=None, pages=None):
     if pages is None and not due(now):
         print(f"Read less than {EVERY_MIN} minutes ago, nothing to do.")
         return 0
-    pages = pages if pages is not None else read_pages(list(SOURCES))
+    pages = pages if pages is not None else read_all()
     LAST_FILE.write_text(now.isoformat(timespec="seconds") + "\n", encoding="utf-8")
     state = load(STATE_FILE, {})
     sent = tidy_sent(load(SENT_FILE, []), now.date())
@@ -445,8 +585,9 @@ def main(now=None, pages=None):
             W.health_report(source, False, text)
             failed = True
             continue
-        events = parse_cards(source, cards, now.date())
-        if not events and not EMPTY[source].search(text or ""):
+        from_data = cards == "data"
+        events = text if from_data else parse_cards(source, cards, now.date())
+        if not from_data and not events and not EMPTY[source].search(text or ""):
             print(f"{name}: no events found. First lines: " + " | ".join(lines_of(text)[:12])[:500])
             # the public page text, saved so Claude can see what the page showed (no secrets in it)
             W.state_file(f"debug_{source}.txt").write_text(
@@ -456,8 +597,10 @@ def main(now=None, pages=None):
             failed = True
             continue
         W.health_report(source, True)
-        print(f"{name}: {len(events)} events read.")
+        print(f"{name}: {len(events)} events read" + (" from the data file." if from_data else " from the page."))
         old = state.get(source)
+        if from_data:
+            keep_known_text(events, old)
         if old is None:
             state[source] = events
             print(f"{name}: first run, list saved, no alert.")

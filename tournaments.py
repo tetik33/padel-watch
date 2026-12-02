@@ -452,9 +452,8 @@ def main():
     with sync_playwright() as p:
         browser = W.launch_browser(p)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
-        # Skip images, fonts and videos: only the text is needed, and it keeps the load on their site small.
-        page.route("**/*", lambda route: route.abort()
-                   if route.request.resource_type in ("image", "font", "media") else route.continue_())
+        # No page.route() here: it would switch off the browser cache, and their 400 KB code would be downloaded
+        # again for every page of the list. Images are switched off in W.launch_browser.
         log = W.traffic_log(page, "tournaments")
         try:
             run(page)

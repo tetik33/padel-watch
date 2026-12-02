@@ -1405,13 +1405,8 @@ def main():
     with sync_playwright() as p:
         browser = W.launch_browser(p)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
-        # We only need the page structure, not images or fonts.
-        page.route(
-            "**/*",
-            lambda route: route.abort()
-            if route.request.resource_type in ("image", "font", "media")
-            else route.continue_(),
-        )
+        # No page.route() here: it would switch off the browser cache, and the club's code and styles would be
+        # downloaded again for every day (40 MB per check instead of about 2). Images are off in W.launch_browser.
         log = W.traffic_log(page, "courts")
         try:
             run_all(page)

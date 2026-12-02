@@ -180,7 +180,7 @@ def traffic_log(page, name):
 
     def done(req, status="ok"):
         try:
-            size = req.sizes().get("responseBodySize", 0) if status == "ok" else 0
+            size = max(0, req.sizes().get("responseBodySize", 0)) if status == "ok" else 0   # 0 = from the cache
         except Exception:  # noqa: BLE001
             size = 0
         rows.append((req.resource_type, status, size, req.url))
@@ -210,11 +210,14 @@ def traffic_log(page, name):
 
 def launch_browser(p):
     """Starts Chrome. On GitHub, Google Chrome is already installed, so no browser download is needed.
-    Falls back to Playwright's own Chromium (for example on a computer without Chrome)."""
+    Falls back to Playwright's own Chromium (for example on a computer without Chrome).
+    Images are never loaded (only the text is needed). This needs no page.route(), which would switch off the
+    browser cache: with the cache, a site's code is downloaded once per run instead of once per page."""
+    args = ["--blink-settings=imagesEnabled=false"]
     try:
-        return p.chromium.launch(channel="chrome")
+        return p.chromium.launch(channel="chrome", args=args)
     except Exception:  # noqa: BLE001
-        return p.chromium.launch()
+        return p.chromium.launch(args=args)
 
 
 # ---- Telegram: topics (tabs in the bot chat) --------------------------------------------------
