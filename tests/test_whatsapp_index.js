@@ -105,6 +105,19 @@ const reply = (id, to, text, who) => upsert(id, { extendedTextMessage: { text, c
     await upsert('T1', { conversation: 'Suche 1 Spieler Sonntag 19 Uhr Erdberg' });
     console.error = elog; fakes.axios.post = realPost;
     assert(JSON.parse(fs.readFileSync(path.join(DIR, 'active_messages.json'), 'utf8')).T1.pending, 'kept for the next try');
+    // a message older than 48 hours cannot be deleted: it is shortened instead, and that is no Telegram problem
+    await upsert('O1', { conversation: 'Suche 2 Spieler Sonntag 20 Uhr Erdberg' });
+    const old = posts.filter(p => p.method === 'sendMessage').pop();
+    const oldId = nextId - 1;
+    fakes.axios.post = async (url, data) => {
+        if (url.endsWith('/deleteMessage')) throw Object.assign(new Error('x'), { response: { data: { description: "Bad Request: message can't be deleted for everyone" } } });
+        return realPost(url, data);
+    };
+    console.error = () => {};
+    await upsert('D2', { protocolMessage: { type: 0, key: { id: 'O1' } } });
+    console.error = elog; fakes.axios.post = realPost;
+    assert(old && posts.some(p => p.method === 'editMessageText' && p.data.message_id === oldId && /over/.test(p.data.text)),
+           'too old to delete: shortened to one line');
 
     // HTTPS: certificate made once, fingerprint matches, signed request answered
     for (let i = 0; i < 50 && !(server && server.address()); i++) await wait(20);
@@ -122,6 +135,7 @@ const reply = (id, to, text, who) => upsert(id, { extendedTextMessage: { text, c
     assert.strictEqual(body.status, 200);
     assert.strictEqual(body.fp, core.fingerprint(cert), 'the server shows the certificate of tls_cert.pem');
     assert(JSON.parse(body.d).activeGames >= 1);
+    assert(!/can't be deleted/.test(JSON.parse(body.d).telegram.error), 'an old message is not reported as Telegram refusing');
     console.log('test_whatsapp_index OK');
     process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
