@@ -27,10 +27,10 @@
    "count": 6,
    "cap": 6,
    "unit": "teams",
-   "status": "Registration open",
+   "status": "In progress",
    "url": "https://padelblast.co/tournaments/6afc5d0040d9930066efcc6f/overview",
    "price": "30 €",
-   "open": true
+   "open": false
   },
   "https://padelblast.co/tournaments/6b09d5587c912cec1e7e877e/overview": {
    "title": "Fun Game",
