@@ -1,3 +1,9 @@
 {
- "open": {}
+ "open": {
+  "wa_telegram": {
+   "note": 1135,
+   "pending": false,
+   "since": "2026-12-03T07:55:22+00:00"
+  }
+ }
 }
