@@ -1,3 +1,9 @@
 {
- "open": {}
+ "open": {
+  "versions": {
+   "note": null,
+   "pending": false,
+   "since": "2026-12-03T06:56:25+00:00"
+  }
+ }
 }
