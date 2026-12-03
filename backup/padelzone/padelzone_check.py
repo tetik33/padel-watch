@@ -634,10 +634,23 @@ def footer(results, now=None):
 
 
 def fit_lines(lines):
-    """Telegram allows 4096 characters: links are dropped first, then lines from the end."""
+    """Telegram allows 4096 characters. When the list is too long, every club keeps its link where it first
+    appears, then as many further links as fit (earliest days first); only then lines go from the end."""
     text = "\n".join(lines)
     if len(text) > 3900:
-        lines = [re.sub(r'<a href="[^"]*">([^<]*)</a>', r"\1", l) for l in lines]
+        a = re.compile(r'<a href="([^"]*)">([^<]*)</a>')
+        spots = [(n, m) for n, l in enumerate(lines) for m in a.finditer(l)]
+        bare = sum(len(m.group(0)) - len(m.group(2)) for _, m in spots)       # what all links cost
+        budget = 3900 - (len(text) - bare)
+        keep, seen = set(), set()
+        for first_only in (True, False):                                      # 1) one per club, 2) the rest
+            for n, m in spots:
+                cost = len(m.group(0)) - len(m.group(2))
+                if (n, m.start()) in keep or (first_only and m.group(1) in seen) or cost > budget:
+                    continue
+                keep.add((n, m.start())); seen.add(m.group(1)); budget -= cost
+        lines = [a.sub(lambda m, n=n: m.group(0) if (n, m.start()) in keep else m.group(2), l)
+                 for n, l in enumerate(lines)]
         text = "\n".join(lines)
     while len(text) > 3900 and len(lines) > 4:
         lines = lines[:-3] + ["…and more (list too long)", lines[-1]]
