@@ -63,6 +63,7 @@ function saveActive() {
 
 // The last Telegram answer: shown in the bot's problems when Telegram refuses (e.g. an old bot token here).
 const tgHealth = { okAt: null, errorAt: null, error: '' };
+let tgLastError = '';                  // why the last Telegram call failed (for tgDelete)
 async function tgRequest(method, data, useTopic = true) {
     if (useTopic && method === 'sendMessage' && alertsTopic) data = { ...data, message_thread_id: alertsTopic };
     const again = data._again; if (again) { data = { ...data }; delete data._again; }
@@ -72,13 +73,15 @@ async function tgRequest(method, data, useTopic = true) {
         return res.data.result;
     } catch (e) {
         const why = e.response && e.response.data ? String(e.response.data.description || '') : e.message;
+        tgLastError = why;
         if (useTopic && /thread/i.test(why) && !again) {      // the topic was made new: read its number, try once more
             await refreshTopic();
             const retry = { ...data, _again: true };
             delete retry.message_thread_id;
             if (alertsTopic) return tgRequest(method, retry, true);
         }
-        if (!/message to (edit|delete) not found|not modified/i.test(why)) {
+        // Not Telegram refusing us: a message already gone, unchanged, or too old to delete (handled in tgDelete).
+        if (!/message to (edit|delete) not found|not modified|can't be deleted/i.test(why)) {
             tgHealth.errorAt = new Date().toISOString();
             tgHealth.error = why.slice(0, 120);
         }
@@ -100,6 +103,14 @@ function logIgnored(text, group, reason) {
         list.push({ at: new Date().toISOString().slice(0, 16), group, reason, text: String(text).slice(0, 600) });
         fs.writeFileSync(IGNORED_FILE, JSON.stringify(list.slice(-200), null, 1));
     } catch (e) { console.error('Could not save ignored.json:', e.message); }
+}
+
+// Telegram lets a bot delete a message only for 48 hours. An older one is shortened to one line instead.
+async function tgDelete(messageId) {
+    const done = await tgRequest('deleteMessage', { chat_id: TELEGRAM_CHAT_ID, message_id: messageId });
+    if (done || !/can't be deleted/i.test(tgLastError)) return;
+    await tgRequest('editMessageText', { chat_id: TELEGRAM_CHAT_ID, message_id: messageId, parse_mode: 'HTML',
+                                          text: '⌛ <i>This request is over.</i>' });
 }
 
 // Alerts Telegram did not take (offline, wrong token…): sent again every minute, nothing is lost.
@@ -133,7 +144,7 @@ async function purge() {
     }
     for (const [, entry] of removed) {
         if (entry.tgMessageId && !core.stillShared(activeMessages, entry.tgMessageId)) {
-            await tgRequest('deleteMessage', { chat_id: TELEGRAM_CHAT_ID, message_id: entry.tgMessageId });
+            await tgDelete(entry.tgMessageId);
         }
     }
     saveActive();
@@ -311,7 +322,7 @@ async function startBot() {
         if (!entry) return;
         delete activeMessages[id];
         if (entry.tgMessageId && !core.stillShared(activeMessages, entry.tgMessageId)) {
-            await tgRequest('deleteMessage', { chat_id: TELEGRAM_CHAT_ID, message_id: entry.tgMessageId });
+            await tgDelete(entry.tgMessageId);
         }
         saveActive();
     }
