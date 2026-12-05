@@ -322,23 +322,6 @@
   }
  },
  "zii": {
-  "https://ziipadel.com/zii-padel/events/f411325f-4e9d-4425-925b-c7c5af74a270": {
-   "title": "Friday Fusion",
-   "day": "2026-12-04",
-   "start": "20:00",
-   "end": "22:00",
-   "place": "Padeldome Erdberg",
-   "rating": "",
-   "kind": "",
-   "count": 12,
-   "cap": 12,
-   "unit": "players",
-   "waitlist": "0 / 5",
-   "status": "Booking open",
-   "url": "https://ziipadel.com/zii-padel/events/f411325f-4e9d-4425-925b-c7c5af74a270",
-   "price": "23 €",
-   "open": true
-  },
   "https://ziipadel.com/zii-padel/events/b34b35ad-6f38-415f-b850-bdc1a705b2e6": {
    "title": "Zii Christmas Winter Cup 2026",
    "day": "2026-12-13",
