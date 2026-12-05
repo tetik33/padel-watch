@@ -58,5 +58,25 @@
   ],
   "sent": "2026-12-05T11:15:14+00:00",
   "label": "Padeldome Turbo-Turnier Newcomer 🚅⚡"
+ },
+ {
+  "mids": [
+   1187
+  ],
+  "keys": [
+   "2026-12-09|18:30-23:30|PD Süßenbrunn Afterwork - Newcomer|PADELDOME Süßenbrunn"
+  ],
+  "sent": "2026-12-05T14:46:38+00:00",
+  "label": "PD Süßenbrunn Afterwork - Newcomer"
+ },
+ {
+  "mids": [
+   1188
+  ],
+  "keys": [
+   "2026-12-11|20:00-22:45|Turbo-Turnier Starter 🚅⚡|The Dome"
+  ],
+  "sent": "2026-12-05T14:46:40+00:00",
+  "label": "Turbo-Turnier Starter 🚅⚡"
  }
 ]
