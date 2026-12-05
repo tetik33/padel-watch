@@ -355,6 +355,23 @@
    "url": "https://ziipadel.com/zii-padel/events/a8642efa-f555-4368-b143-9d386ffbd0a4",
    "price": "23 €",
    "open": true
+  },
+  "https://ziipadel.com/zii-padel/events/d651219e-664f-47c3-9ff6-95dfa27a007c": {
+   "title": "Friday Fusion",
+   "day": "2026-12-11",
+   "start": "20:00",
+   "end": "22:00",
+   "place": "Padeldome Erdberg",
+   "rating": "",
+   "kind": "",
+   "count": 1,
+   "cap": 16,
+   "unit": "players",
+   "waitlist": "0 / 5",
+   "status": "Booking open",
+   "url": "https://ziipadel.com/zii-padel/events/d651219e-664f-47c3-9ff6-95dfa27a007c",
+   "price": "23 €",
+   "open": true
   }
  }
 }
