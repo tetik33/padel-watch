@@ -25,5 +25,14 @@
   "price": "0 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-12"
+ },
+ "Training Weekend 19.12": {
+  "when": "Saturday 19 December at 12:30 - 14:30",
+  "where": "Padeldome Erdberg",
+  "count": 1,
+  "cap": 8,
+  "price": "55 €",
+  "url": "https://sunsetpadel.at/events",
+  "day": "2026-12-19"
  }
 }
