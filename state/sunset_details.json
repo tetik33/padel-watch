@@ -20,7 +20,7 @@
  "Stealth Padel One Game Challenge 12.12": {
   "when": "Saturday 12 December at 17:15 - 21:00",
   "where": "Padelzone Sporthotel",
-  "count": 38,
+  "count": 39,
   "cap": 64,
   "price": "0 €",
   "url": "https://sunsetpadel.at/events",
@@ -29,11 +29,20 @@
  "Sunday Tandem 13.12": {
   "when": "Sunday 13 December at 17:00 - 19:30",
   "where": "Padeldome Erdberg",
-  "count": 31,
+  "count": 36,
   "cap": 36,
   "price": "24 €",
   "url": "https://sunsetpadel.at/events",
   "day": "2026-12-13"
+ },
+ "Perfect Match 17.12": {
+  "when": "Thursday 17 December at 18:00 - 20:00",
+  "where": "The Dome Stadlau",
+  "count": 19,
+  "cap": 20,
+  "price": "20 €",
+  "url": "https://sunsetpadel.at/events",
+  "day": "2026-12-17"
  },
  "Training Weekend 19.12": {
   "when": "Saturday 19 December at 12:30 - 14:30",
