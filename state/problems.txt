@@ -1,4 +1,9 @@
 {
- "open": {},
- "wa_down_since": "2026-12-06T08:01:51+00:00"
+ "open": {
+  "wa_telegram": {
+   "note": 1196,
+   "pending": false,
+   "since": "2026-12-06T08:05:41+00:00"
+  }
+ }
 }
