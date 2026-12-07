@@ -129,16 +129,20 @@ async function retryPending() {
             continue;
         }
         entry.tgMessageId = res.message_id;
+        entry.tgSentAt = new Date().toISOString();
         delete entry.pending;
         saveActive();
         console.log('📨 Sent a request that Telegram had refused before.');
     }
 }
 
-// Requests older than 48 hours are removed here and their Telegram messages are deleted.
+// Requests that are over, or whose Telegram message is 45 hours old, are removed here and their Telegram
+// messages are deleted (Telegram allows deleting for 48 hours only).
 async function purge() {
     const removed = core.purgeExpired(activeMessages, Math.floor(Date.now() / 1000));
-    for (const id of core.pastIds(activeMessages, Date.now())) {     // the game day is over
+    const over = new Set([...core.pastIds(activeMessages, Date.now()),            // the game day is over
+                          ...core.shownTooLongIds(activeMessages, Date.now())]);  // shown for 2 days
+    for (const id of over) {
         removed.push([id, activeMessages[id]]);
         delete activeMessages[id];
     }
@@ -162,7 +166,8 @@ async function flushQueue() {
         chat_id: TELEGRAM_CHAT_ID, parse_mode: 'HTML', disable_web_page_preview: true, text: core.buildDigest(queued.map(e => core.enrichEntry(e, LINKS)))
     });
     if (!res) return;                                  // try again next minute
-    for (const e of queued) { e.tgMessageId = res.message_id; e.queued = false; e.digest = true; }
+    const at = new Date().toISOString();
+    for (const e of queued) { e.tgMessageId = res.message_id; e.tgSentAt = at; e.queued = false; e.digest = true; }
     saveActive();
     console.log(`Sent digest with ${queued.length} request(s).`);
 }
@@ -302,7 +307,7 @@ async function startBot() {
             chat_id: TELEGRAM_CHAT_ID, parse_mode: 'HTML', disable_web_page_preview: true,
             text: core.buildTelegramMessage({ senderName, groupName: gName, inviteLink, text })
         });
-        if (tgRes) entry.tgMessageId = tgRes.message_id;
+        if (tgRes) { entry.tgMessageId = tgRes.message_id; entry.tgSentAt = new Date().toISOString(); }
         else { entry.pending = true; console.log('⏳ Telegram did not take it: sent again in a minute.'); }
         activeMessages[id] = entry;
         saveActive();

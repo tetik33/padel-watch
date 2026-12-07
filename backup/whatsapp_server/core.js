@@ -362,6 +362,17 @@ function dayLabel(dayMs, nowMs) {
     const d = new Date(dayMs);
     return `${WD[d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
+// Telegram messages older than 45 hours (MAX_SHOWN_SEC): deleted while Telegram still allows it (48 hours).
+// The time the message was sent counts (tgSentAt), else the time of the WhatsApp post (always earlier).
+const MAX_SHOWN_SEC = 45 * 3600;
+function shownTooLongIds(active, nowMs) {
+    nowMs = nowMs === undefined ? Date.now() : nowMs;
+    return Object.entries(active).filter(([, e]) => {
+        if (!e.tgMessageId) return false;
+        const sent = e.tgSentAt ? Date.parse(e.tgSentAt) : (e.timestamp || 0) * 1000;
+        return Number.isFinite(sent) && sent > 0 && nowMs - sent > MAX_SHOWN_SEC * 1000;
+    }).map(([id]) => id);
+}
 // Requests that are over (the Telegram message can go): the game day has passed, the game started more than
 // 1 hour ago, or the post names neither a day nor a time and is older than 24 hours.
 function pastIds(active, nowMs) {
@@ -545,5 +556,5 @@ function createHandler(getKey, getActive, nowFn, getInfo, onIphone) {
     };
 }
 
-module.exports = { parsePost, dayLabel, pastIds, unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters, skipReason, urgentWindow, inUrgent, postTimes, postTime, postPlace, postLevel, neededCount, followUp, sameGame,
+module.exports = { parsePost, dayLabel, pastIds, shownTooLongIds, MAX_SHOWN_SEC,unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters, skipReason, urgentWindow, inUrgent, postTimes, postTime, postPlace, postLevel, neededCount, followUp, sameGame,
     cleanText, tokens, similarity, findDuplicate, buildTelegramMessage, buildDigest, signature, verifyRequest, purgeExpired, stillShared, backupsToDelete, createHandler };
