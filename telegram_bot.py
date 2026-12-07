@@ -2138,7 +2138,8 @@ def process(cmds, other):
         check_progress()
     except Exception as exc:  # noqa: BLE001
         print(f"WARNING: could not check the waiting messages ({type(exc).__name__}).")
-    if W.expire_last({"help": HELP_MINUTES, "renew": 15, "error": 15, "urgent_info": 15}):
+    if W.expire_last({"help": HELP_MINUTES, "renew": 15, "error": 15, "urgent_info": 15,
+                      "whatsapp": W.ALERT_HOURS * 60}):          # the WhatsApp summary goes after about 2 days
         LAST_DIRTY.append(1)
     if LAST_DIRTY:
         LAST_DIRTY.clear()

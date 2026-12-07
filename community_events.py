@@ -567,6 +567,7 @@ def main(now=None, pages=None):
     if W.muted("community"):
         print("PadelBlast & Zii Padel are muted. Nothing checked.")
         return 0
+    W.drop_old_alerts(SENT_FILE)        # every 5 minutes, also at night: alerts go after about 2 days
     if pages is None and W.night_pause(now):
         print("Night pause (00:00-07:00): PadelBlast & Zii are not read now, to spare their sites.")
         return 0

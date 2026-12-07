@@ -6,6 +6,7 @@
  * health_*.txt  one file per watcher: how many runs in a row could not read the website
 """
 import datetime as dt
+import html
 import re
 import json
 import os
@@ -430,6 +431,40 @@ def retire(message_id, sent_iso, short_text):
     if age < 47 and delete(message_id):
         return True
     return edit(message_id, short_text, buttons=[])
+
+
+ALERT_HOURS = 45    # alerts are deleted after this long: before Telegram's 48-hour limit, so they really go
+
+
+def too_old(sent_iso, hours=ALERT_HOURS):
+    try:
+        return (now_utc() - dt.datetime.fromisoformat(sent_iso)).total_seconds() >= hours * 3600
+    except (TypeError, ValueError):
+        return False
+
+
+def drop_old_alerts(path, hours=ALERT_HOURS):
+    """Alerts in a sent-list file ([{"mid" or "mids", "sent", "label"}]) shown for about 2 days: deleted.
+    The lists (🏆 tournaments, 🎾 community events) keep showing what is still open. True when the file changed."""
+    path = pathlib.Path(path)
+    try:
+        sent = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(sent, list):
+        return False
+    keep = []
+    for m in sent:
+        if isinstance(m, dict) and too_old(m.get("sent"), hours):
+            for mid in ([m["mid"]] if m.get("mid") else []) + list(m.get("mids") or []):
+                retire(mid, m.get("sent"), f"<s>{html.escape(str(m.get('label', 'alert')))}</s> · 2 days old")
+        else:
+            keep.append(m)
+    if len(keep) == len(sent):
+        return False
+    path.write_text(json.dumps(keep, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{len(sent) - len(keep)} alert(s) older than {hours} hours removed from Telegram.")
+    return True
 
 
 LAST_FILE = state_file("last_answers.json")   # {kind: {"mids": [...], "sent": iso}}: only the newest answer stays

@@ -441,6 +441,7 @@ def tidy_sent(sent, good, now):
 def main():
     W.prepare_state()
     forced = os.environ.get("MODE", "").strip().lower() == "report"
+    W.drop_old_alerts(SENT)             # hourly, also at night: alerts go after about 2 days (the 🏆 list stays)
     until = W.muted("events")
     if until and not forced:     # muted from the Telegram menu: the button still works, the hourly check waits
         print(f"Muted until {until.astimezone(TZ):%a %d.%m. %H:%M} Vienna time. Nothing checked, nothing saved.")

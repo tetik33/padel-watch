@@ -460,6 +460,7 @@ def main():
         print(f"Muted until {until.astimezone(TZ):%a %d.%m. %H:%M} Vienna time. Nothing checked.")
         set_output("changed", "false")
         return
+    W.drop_old_alerts(SENT_FILE)        # every 5 minutes, also at night: alerts go after about 2 days
     now = W.now_utc()
     h = W.health_read("sunset")
     fails = h["fails"] if h else 0
