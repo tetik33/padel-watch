@@ -78,6 +78,10 @@ function checkMeetup() {
   }
   let alertFrom = Date.now() - ALERT_DAYS * 86400000;
   if (mutedSince && mutedSince - 3600000 < alertFrom) alertFrom = mutedSince - 3600000;   // after a long mute: look back to its start
+  if (mutedSince && vacationEndedAfter(mutedSince)) {
+    alertFrom = Date.now();          // back from 🏖 vacation: the events are saved for the list, without alerts
+    Logger.log("Back from vacation: events since then are saved without alerts.");
+  }
   const days = firstRun ? IMPORT_DAYS : Math.max(ALERT_DAYS, Math.ceil((Date.now() - alertFrom) / 86400000) + 1);
 
   const messages = [];
@@ -119,11 +123,35 @@ function isMuted() {
   if (!MUTE_URL) return false;
   try {
     const r = UrlFetchApp.fetch(MUTE_URL + "?t=" + Date.now(), { muteHttpExceptions: true });
-    if (r.getResponseCode() !== 200) return false;
-    return r.getContentText().split("\n").some(line => {
+    if (r.getResponseCode() === 200 && r.getContentText().split("\n").some(line => {
       const p = line.trim().split(/\s+/);
       return p.length === 2 && p[0] === "meetup" && new Date(p[1]).getTime() > Date.now();
-    });
+    })) return true;
+    return isDayOff();
+  } catch (e) {
+    return false;
+  }
+}
+
+// 📅 Weekdays off in the Telegram menu (days_off.txt next to mute.txt): "meetup tue wed thu fri sat"
+function isDayOff() {
+  const r = UrlFetchApp.fetch(MUTE_URL.replace("mute.txt", "days_off.txt") + "?t=" + Date.now(), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return false;
+  const today = Utilities.formatDate(new Date(), TZ, "EEE").toLowerCase();       // "mon" … "sun"
+  return r.getContentText().split("\n").some(line => {
+    const p = line.trim().toLowerCase().split(/\s+/);
+    return p[0] === "meetup" && p.slice(1).indexOf(today) >= 0 && p.length < 8;
+  });
+}
+
+// True when a 🏖 vacation (vacation.txt next to mute.txt) ended after this time: no catch-up alerts then.
+function vacationEndedAfter(sinceMs) {
+  try {
+    const r = UrlFetchApp.fetch(MUTE_URL.replace("mute.txt", "vacation.txt") + "?t=" + Date.now(), { muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return false;
+    const m = /until=(\S+)/.exec(r.getContentText());
+    const until = m ? new Date(m[1]).getTime() : NaN;
+    return isFinite(until) && until >= sinceMs && until <= Date.now() + 60000;
   } catch (e) {
     return false;
   }
@@ -341,12 +369,11 @@ function dayLabel(iso) {                                         // 2026-02-12 -
 
 function buildText(ev) {
   const title = ev.url ? "<a href=\"" + esc(ev.url) + "\">" + esc(ev.title) + "</a>" : esc(ev.title);
-  const lines = ["🟦 <b>MEETUP · NEW EVENT</b>", ""];
-  if (ev.date) lines.push("⏰ <b>" + dayLabel(ev.date) + (ev.time ? " " + ev.time : "") + "</b>");
-  lines.push("🏆 <i>" + title + "</i>");
-  const where = [ev.venue ? "📍 <b>" + esc(ev.venue) + "</b>" : "", ev.going ? "👥 " + esc(ev.going) + " going" : ""]
-    .filter(Boolean).join(" · ");
-  if (where) lines.push(where);
+  // the same look as the Sun Set, PadelBlast and Zii alerts
+  const lines = ["🤝 <b>MEETUP · NEW EVENT</b>", "<b>" + title + "</b>"];
+  if (ev.date) lines.push("📅 " + dayLabel(ev.date).replace(/\.$/, "") + (ev.time ? " · <b>" + esc(ev.time) + "</b>" : ""));
+  if (ev.venue) lines.push("📍 " + esc(ev.venue));
+  if (ev.going) lines.push("👥 " + esc(ev.going) + " going");
   return lines.join("\n");
 }
 
