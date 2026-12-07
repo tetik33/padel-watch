@@ -232,6 +232,7 @@ async function startBot() {
         const settings = loadSettings();
         const nowMs = Date.now();
         if (!text) return;
+        if (core.vacationActive(VACATION_TEXT, nowMs)) return;    // 🏖 vacation in the bot: posts are not sent
 
         // A short follow-up of the poster: "Voll" (alert removed) or "Noch 2" / "*2 Spieler" (count updated).
         const f = core.followUp(text);
@@ -430,7 +431,14 @@ async function refreshUrgent() {
         const r = await axios.get(TOPICS_URL.replace('topics.json', 'urgent_settings.txt') + '?t=' + Date.now(), { timeout: 15000 });
         URGENT_TEXT = String(r.data || '');
     } catch (e) { /* keep the last one */ }
+    try {
+        const v = await axios.get(TOPICS_URL.replace('topics.json', 'vacation.txt') + '?t=' + Date.now(), { timeout: 15000 });
+        VACATION_TEXT = String(v.data || '');
+    } catch (e) {
+        if (e.response && e.response.status === 404) VACATION_TEXT = '';      // no vacation file: no vacation
+    }
 }
+let VACATION_TEXT = '';
 refreshUrgent();
 setInterval(refreshUrgent, 5 * 60 * 1000);
 purge();

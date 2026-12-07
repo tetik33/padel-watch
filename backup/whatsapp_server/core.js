@@ -365,6 +365,14 @@ function dayLabel(dayMs, nowMs) {
 // Telegram messages older than 45 hours (MAX_SHOWN_SEC): deleted while Telegram still allows it (48 hours).
 // The time the message was sent counts (tgSentAt), else the time of the WhatsApp post (always earlier).
 const MAX_SHOWN_SEC = 45 * 3600;
+// state/vacation.txt of the bot ("until=<iso> since=<iso>"): true while the vacation runs.
+function vacationActive(text, nowMs) {
+    const keep = /keep=(\S*)/.exec(String(text || ''));
+    if (keep && keep[1].split(',').includes('whatsapp')) return false;     // WhatsApp kept on
+    const m = /until=(\S+)/.exec(String(text || ''));
+    const until = m ? Date.parse(m[1]) : NaN;
+    return Number.isFinite(until) && until > (nowMs === undefined ? Date.now() : nowMs);
+}
 function shownTooLongIds(active, nowMs) {
     nowMs = nowMs === undefined ? Date.now() : nowMs;
     return Object.entries(active).filter(([, e]) => {
@@ -556,5 +564,5 @@ function createHandler(getKey, getActive, nowFn, getInfo, onIphone) {
     };
 }
 
-module.exports = { parsePost, dayLabel, pastIds, shownTooLongIds, MAX_SHOWN_SEC,unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters, skipReason, urgentWindow, inUrgent, postTimes, postTime, postPlace, postLevel, neededCount, followUp, sameGame,
+module.exports = { parsePost, dayLabel, pastIds, shownTooLongIds, MAX_SHOWN_SEC, vacationActive, unwrap, messageText, changeOf, makeSelfSignedCert, fingerprint, MAX_AGE_SEC, MAX_SKEW_SEC, escapeHtml, normalizeSettings, normalizeLink, loadGroupLinks, splitLinks, resolveLink, enrichEntry, enrichAll, viennaParts, isQuiet, mentionedDays, isValidRequest, passesFilters, skipReason, urgentWindow, inUrgent, postTimes, postTime, postPlace, postLevel, neededCount, followUp, sameGame,
     cleanText, tokens, similarity, findDuplicate, buildTelegramMessage, buildDigest, signature, verifyRequest, purgeExpired, stillShared, backupsToDelete, createHandler };
