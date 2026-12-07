@@ -658,6 +658,18 @@ def fit_lines(lines):
     return text
 
 
+def fold_later(lines):
+    """The days under LATER go into a folded block (Telegram shows 'show more'): this week and next week stay
+    in view. One list entry, so shortening the message never cuts it in half."""
+    head = next((i for i, l in enumerate(lines) if "📍 LATER" in l), None)
+    body = lines[head + 1:] if head is not None else []
+    while body and not body[0].strip():
+        body = body[1:]
+    if not body:
+        return lines
+    return lines[:head + 1] + ["<blockquote expandable>" + "\n".join(body) + "</blockquote>"]
+
+
 # ---- 1) Check all options ----------------------------------------------------------------------
 def check_all(now=None, session=None):
     now = now or dt.datetime.now()
@@ -687,6 +699,7 @@ def check_all(now=None, session=None):
         for i, free, spans in clubs + far:
             lines += club_block(i, d, free, spans)
 
+    lines = fold_later(lines)
     state = load_state()
     extra = new_courts(state)
     lines += ["", footer(results, now)] + extra
