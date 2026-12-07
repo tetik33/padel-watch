@@ -69,7 +69,7 @@ now += 31 * 60000;
 ical = ical.replace('END:VCALENDAR', ev(1008, 'Wednesday Padel Night', '20261202T190000', 'Padeldome Erdberg (Wien)') + 'END:VCALENDAR');
 api.checkMeetup();
 assert.strictEqual(sent.length, 2);
-assert(sent[1].includes('MEETUP · NEW EVENT') && sent[1].includes('Wed 02.12. 19:00') && sent[1].includes('Padeldome Erdberg'));
+assert(sent[1].includes('MEETUP · NEW EVENT') && sent[1].includes('Wed 02.12 · <b>19:00</b>') && sent[1].includes('Padeldome Erdberg'));
 
 // the same event arriving by e-mail later is not announced twice
 assert.strictEqual(api.saveEvent(sandbox.PropertiesService.getScriptProperties(), { id: '1008', title: 'Wednesday Padel Night', date: '2026-12-02', time: '19:00', venue: '', price: '€10', going: '5', url: '' }, true), 'updated');

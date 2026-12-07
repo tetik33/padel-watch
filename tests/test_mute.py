@@ -77,7 +77,7 @@ check("muted until" in sent[0]["text"], "menu text lists the running mute")
 
 # Everything for 24 h
 run(lambda: cb("m:all"))
-check("All alerts" in edits[0]["text"] and "r:all" in [x for r in datas(edits[0]) for x in r], "Everything: length menu with Unmute now")
+check("Everything" in edits[0]["text"] and "r:all" in [x for r in datas(edits[0]) for x in r], "Everything: length menu with Unmute now")
 run(lambda: cb("u:all:24"))
 mutes = W.mute_read()
 check(set(mutes) == {"sunset", "community", "events", "meetup"}, "Everything mutes all four watchers")

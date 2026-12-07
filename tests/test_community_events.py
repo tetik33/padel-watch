@@ -118,7 +118,8 @@ out.clear()
 C.main(dt.datetime(2026, 12, 4, 8, 0, tzinfo=C.TZ), {"padelblast": (pb3, "x"), "zii": (z3, "x")})
 gone = [o for o in out if o[0] == "retire"]
 check(gone and all("over" in o[2] for o in gone), "alerts of past events removed")
-check(any("Monday Madness</s> · full" in t for t in ALL_GONE), "an alert goes when the event became full")
+check(any("Monday Madness</s> · " in t and t.endswith("⛔ full") for m, t in EDITS) and not any("Monday Madness</s> · full" in t for t in ALL_GONE),
+      "an event that became full stays as one '⛔ full' line")
 check(any("Golden League #14</s> · started" in t for t in ALL_GONE), "an alert goes when the event has started")
 check(not any("Christmas" in t and "full" in t for t in ALL_GONE), "an alert sent while full stays")
 # Telegram refuses: the event is sent again next time
