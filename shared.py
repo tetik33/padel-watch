@@ -667,8 +667,101 @@ def mute_read(path=None, now=None):
 
 
 def muted(name, now=None):
-    """Until when this watcher is muted (None = not muted)."""
-    return mute_read(now=now).get(name)
+    """Until when this watcher is quiet (None = not): muted from the menu, or a weekday it has off."""
+    now = now or now_utc()
+    return mute_read(now=now).get(name) or day_off_until(name, now)
+
+
+# ---- weekdays off (📅 in the Mute menu): e.g. PadelBlast & Zii only Sun + Mon --------------------------
+DAYS_FILE = pathlib.Path("state/days_off.txt")       # lines: "community tue wed thu fri sat"
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def days_off_read(path=None):
+    """{'community': {'tue', 'wed', ...}} (only watchers that can be muted, at least one day on)."""
+    out = {}
+    try:
+        lines = (path or DAYS_FILE).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        parts = line.lower().split()
+        if len(parts) >= 2 and parts[0] in MUTE_NAMES:
+            days = {d for d in parts[1:] if d in WEEKDAYS}
+            if days and len(days) < 7:
+                out[parts[0]] = days
+    return out
+
+
+def days_off_text(days):
+    return "".join(f"{n} {' '.join(d for d in WEEKDAYS if d in ds)}\n" for n, ds in sorted(days.items()) if ds)
+
+
+def day_off_until(name, now=None):
+    """While today (Vienna) is a day off for this watcher: the start of its next day on. Else None."""
+    days = days_off_read().get(name)
+    if not days:
+        return None
+    local = (now or now_utc()).astimezone(VIENNA)
+    if WEEKDAYS[local.weekday()] not in days:
+        return None
+    day = local.date()
+    while WEEKDAYS[day.weekday()] in days:
+        day += dt.timedelta(days=1)
+    return dt.datetime.combine(day, dt.time(0), VIENNA).astimezone(dt.timezone.utc)
+
+
+# ---- vacation (🏖 in the Mute menu): everything quiet for some days, then a fresh start without catch-up ----
+VACATION_FILE = pathlib.Path("state/vacation.txt")   # "until=<iso> since=<iso>"
+
+
+def vacation_read(path=None):
+    """(since, until) of the last vacation, or (None, None)."""
+    try:
+        text = (path or VACATION_FILE).read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+    vals = dict(p.split("=", 1) for p in text.split() if "=" in p)
+    try:
+        return (dt.datetime.fromisoformat(vals["since"]) if vals.get("since") else None,
+                dt.datetime.fromisoformat(vals["until"]))
+    except (KeyError, ValueError):
+        return None, None
+
+
+def vacation_keep(path=None):
+    """The checks that stay on during the vacation, e.g. {'events', 'whatsapp'}."""
+    try:
+        text = (path or VACATION_FILE).read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    vals = dict(p.split("=", 1) for p in text.split() if "=" in p)
+    return {k for k in vals.get("keep", "").split(",") if k}
+
+
+def vacation_until(now=None):
+    """Until when the vacation runs (None = no vacation now)."""
+    _, until = vacation_read()
+    return until if until and until > (now or now_utc()) else None
+
+
+def back_from_vacation(name, now=None):
+    """True once per watcher after a vacation ended: its next read only saves what is there, without alerts,
+    so you do not get weeks of old news at once. Remembered in state/back_<name>.txt."""
+    _, until = vacation_read()
+    now = now or now_utc()
+    if not until or until > now or (now - until).days > 14 or name in vacation_keep():
+        return False                   # (a check kept on during the vacation needs no fresh start)
+    marker = STATE_DIR / f"back_{name}.txt"
+    stamp = until.isoformat(timespec="seconds")
+    try:
+        if marker.read_text(encoding="utf-8").strip() == stamp:
+            return False
+    except OSError:
+        pass
+    STATE_DIR.mkdir(exist_ok=True)
+    marker.write_text(stamp + "\n", encoding="utf-8")
+    return True
 
 
 def mute_text(mutes):

@@ -81,7 +81,7 @@ MAX_EVENT_LINES = 40
 # "full" (default): a spot alert only when a FULL event gets a free spot (someone left, or places were added).
 # "any": an alert whenever the number of participants goes down (the old behaviour, many small alerts).
 SPOT_ALERTS = W.get("sunset", "spot_alerts", "full")
-EVERY_MIN = W.get("sunset", "every_min", 15)            # read the page at most this often
+EVERY_MIN = W.get("sunset", "every_min", 5)            # read the page at most this often
 DOWN_EVERY_MIN = W.get("sunset", "down_every_min", 60)  # ... and only this often while it cannot be read
 DOWN_AFTER = W.get("sunset", "down_after", 3)
 LAST_FILE = W.state_file("sunset_last.txt")             # time of the last read
@@ -321,6 +321,9 @@ def update_counts(sent, events, now=None):
     keep = []
     for m in sent:
         e = events.get(m.get("label"))
+        if m.get("marked"):                            # filled up: stays as one '⛔ full' line
+            keep.append(m)
+            continue
         if e and e.get("count") is not None and e.get("count") != m.get("count"):
             ok = W.edit(m["mid"], alert_text(m.get("kind", "new"), m["label"], e, updated=now),
                         buttons=[[("Book on sunsetpadel.at", e.get("url") or URL)]])
@@ -341,6 +344,15 @@ def event_over(e, day, now, was_full=False):
     return ""
 
 
+def full_line(label, e):
+    """'🟩 <s>Perfect Match</s> · Thu 17.12 · The Dome Stadlau · ⛔ full' (an alert whose event filled up)."""
+    title = re.sub(r"\s+\d{1,2}\.\d{1,2}\.?$", "", label).strip() or label
+    day = event_day(label, e, dt.datetime.now(TZ).date()) if e else None
+    parts = [f"🟩 <s>{html.escape(title)}</s>", f"{day:%a %d.%m}" if day else "",
+             html.escape((e or {}).get("where") or ""), "⛔ full"]
+    return " · ".join(p for p in parts if p)
+
+
 def tidy_sent(today, events=None, now=None):
     """Alerts that are not useful any more (event over, started, full or gone from the page): deleted
     (or shortened when Telegram no longer allows deleting)."""
@@ -354,7 +366,14 @@ def tidy_sent(today, events=None, now=None):
         if not why and events:
             e = events.get(m.get("label"))
             why = "no longer listed" if e is None else event_over(e, m.get("day"), now or dt.datetime.now(TZ), m.get("was_full"))
-        if why:
+        if why == "full":
+            # Filled up: kept as one line (so you see what you missed and know it when a spot frees up);
+            # it goes with the other alerts after about 2 days, or when the event is over.
+            if not m.get("marked"):
+                W.edit(m.get("mid"), full_line(m.get("label", "Sun Set event"), e), buttons=[])
+                m["marked"] = True
+            keep.append(m)
+        elif why:
             W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'Sun Set event'))}</s> · {why}")
         else:
             keep.append(m)
@@ -497,6 +516,8 @@ def main():
     print(f"Own event links found: {sum(1 for e in events.values() if e['url'] != URL)} of {len(events)}")
 
     old = load_old()
+    if W.back_from_vacation("sunset"):
+        old = None                     # back from vacation: only remember what is there, no weeks of old news
     out = []
     for t, e in events.items():
         out.append(f"{t} | {e['count']} / {e['cap']}" if e["count"] is not None else f"{t} | ?")

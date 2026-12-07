@@ -321,6 +321,28 @@ def entry(c):
 MAX_MESSAGE = 3600      # Telegram allows 4096 characters; long lists are sent in several messages
 
 
+FOLD_AFTER_DAYS = 14     # tournaments further away are folded ('show more' in Telegram)
+
+
+def fold_later(blocks, ordered, now):
+    """Blocks of tournaments more than FOLD_AFTER_DAYS away go into folded parts, each small enough for one
+    message (so a long list never cuts a fold in half)."""
+    limit = (now.date() if hasattr(now, "date") else now) + dt.timedelta(days=FOLD_AFTER_DAYS)
+    near = [b for b, c in zip(blocks, ordered) if dt.date.fromisoformat(c["date"]) <= limit]
+    far = blocks[len(near):] if len(blocks) == len(ordered) else []
+    if not far:
+        return blocks
+    folds, cur = [], ""
+    for b in far:
+        if cur and len(cur) + len(b) > MAX_MESSAGE - 400:
+            folds.append(cur)
+            cur = ""
+        cur += b + "\n"
+    folds.append(cur)
+    head = f"\n<i>📆 more than {FOLD_AFTER_DAYS} days away · tap to open</i>"
+    return near + [head + "\n<blockquote expandable>" + f.strip("\n") + "</blockquote>" for f in folds]
+
+
 def list_messages(good, total, now, head=None):
     """🏆 TOURNAMENTS · OPEN FOR YOU: one 📅 header per day, then the tournaments. -> [message texts]"""
     head = head or [f"🏆 <b>TOURNAMENTS · OPEN FOR YOU</b>",
@@ -338,6 +360,7 @@ def list_messages(good, total, now, head=None):
         blocks.append((part or "\n") + entry(c))
     if not good:
         blocks = ["\n⚪️ <i>no tournament matches your rules right now</i>"]
+    blocks = fold_later(blocks, sorted(good, key=lambda x: (x["date"], x["time"])), now)
     msgs, cur = [], "\n".join(head)
     for b in blocks + ["\n" + RULES]:
         if len(cur) + len(b) > MAX_MESSAGE:
@@ -388,6 +411,8 @@ def run(page=None, all_cards=None, now=None):
     print("Registration texts seen:", dict(Counter(c["status"] or "(none)" for c in cards)))
     print(f"{sum(1 for c in cards if wanted(c))} pass all rules (open, not full, time).")
     old = load_state()
+    if W.back_from_vacation("events"):
+        old = None                     # back from vacation: only remember what is there, no weeks of old news
     good = {key_of(c) for c in cards if wanted(c)}
     sent = tidy_sent(load_json(SENT, []), good, now)
     msg = build(cards, old, forced, now)
@@ -456,7 +481,6 @@ def main():
         # No page.route() here: it would switch off the browser cache, and their 400 KB code would be downloaded
         # again for every page of the list. Images are switched off in W.launch_browser.
         W.skip_extras(page)
-        log = W.traffic_log(page, "tournaments")
         try:
             run(page)
         except Exception as exc:  # noqa: BLE001
@@ -472,7 +496,6 @@ def main():
         else:
             PROGRESS.finish()                    # the list is there: the waiting message goes
         finally:
-            log()
             browser.close()
 
 

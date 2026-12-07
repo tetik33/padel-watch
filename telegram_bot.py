@@ -47,7 +47,7 @@ WATCHERS = [
     ("🏆 Padel-Austria tournaments", "tournaments.yml", 100),
 ]
 CADENCE = {
-    "sunset_events.yml": "every 15 min, not 0-7h", "free_courts.yml": "on request + urgent", "tournaments.yml": "hourly, not 0-7h", "urgent": "checked every 5 min",
+    "sunset_events.yml": "Sun Set 5 min, others 15, not 0-7h", "free_courts.yml": "on request + urgent", "tournaments.yml": "hourly, not 0-7h", "urgent": "checked every 5 min",
     "meetup": "every 5 min",
 }
 CADENCE.update({k: v for k, v in W.get("bot", "cadence", {}).items() if k in CADENCE and isinstance(v, str)})
@@ -172,7 +172,7 @@ def quick_start(opts):
             "The live board follows in a few minutes; a short message comes for every NEW free court.")
 
 
-WIZ_KINDS = ("d", "t", "p", "n", "f", "o", "g", "b", "x", "m", "u", "r", "q")
+WIZ_KINDS = ("d", "t", "p", "n", "f", "o", "g", "b", "x", "m", "u", "r", "q", "v", "y", "k")
 WIZ = []
 WIZ_EARLIEST = [7, 9, 12, 16, 17, 18]
 WIZ_DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -318,7 +318,7 @@ def wiz_run(ops):
             continue
         if st == "custom":
             st = None
-        if kind in ("m", "u", "r"):
+        if kind in ("m", "u", "r", "v", "y", "k"):
             cache[mid] = ("mute", *mute_apply(kind, parts[1:]))
             continue
         if isinstance(st, tuple):
@@ -406,33 +406,167 @@ def mute_set(keys, until):
         f.write(W.mute_text(mutes))
     commit_files("Mute list changed", add=[str(W.MUTE_FILE)])
 
+DAY_NAMES = {"mon": "Mon", "tue": "Tue", "wed": "Wed", "thu": "Thu", "fri": "Fri", "sat": "Sat", "sun": "Sun"}
+VACATION_DAYS = [3, 7, 14, 21, 28]          # 🔕 Everything for 3 days or more = 🏖 vacation
+KEEP = {"s": ("sunset", "🟩 Sun Set"), "c": ("community", "🟧🟪 PadelBlast & Zii"), "e": ("events", "🏆 Tournaments"),
+        "m": ("meetup", "🤝 Meetup"), "w": ("whatsapp", "📱 WhatsApp"), "p": ("problems", "⚠️ Problem notes")}
+
+
+def days_label(days):
+    """{'tue','wed','thu','fri','sat'} -> 'Tue–Sat'; {'tue','thu'} -> 'Tue, Thu'."""
+    idx = sorted(W.WEEKDAYS.index(d) for d in days)
+    runs, start = [], idx[0]
+    for a, b in zip(idx, idx[1:] + [None]):
+        if b != a + 1:
+            runs.append((start, a))
+            start = b
+    name = lambda i: DAY_NAMES[W.WEEKDAYS[i]]
+    return ", ".join(name(s) if s == e else (f"{name(s)}, {name(e)}" if e == s + 1 else f"{name(s)}–{name(e)}")
+                     for s, e in runs)
+
+
+def vacation_line(now=None):
+    """'🏖 Vacation until Mon 28.12. 07:00 · 🏆 Tournaments still on' (or '' when there is none)."""
+    until = W.vacation_until(now)
+    if not until:
+        return ""
+    kept = [label for code, (key, label) in KEEP.items() if key in W.vacation_keep()]
+    return (f"🏖 <b>Vacation until {vienna(until):%a %d.%m. %H:%M}</b> · "
+            + (" · ".join(kept) + " still on" if kept else "everything quiet"))
+
+
 def mute_render(pick=None):
     items = mute_items()
+    days = W.days_off_read()
     if pick is None:
         lines = ["<b><u>🔕 MUTE ALERTS</u></b>", "", "<b>What should be quiet?</b>", ""]
-        for _, label, until in items:
-            lines.append(f"{label}: " + (f"🔕 muted until <b>{vienna(until):%a %d.%m. %H:%M}</b>" if until else "🔔 on"))
-        lines += ["", "While muted, nothing is checked. When the mute ends you get what is new since before."]
+        for key, label, until in items:
+            state = f"🔕 muted until <b>{vienna(until):%a %d.%m. %H:%M}</b>" if until else "🔔 on"
+            if key in days:
+                state += f" · 📅 off {days_label(days[key])}"
+            lines.append(f"{label}: {state}")
+        vac = vacation_line()
+        if vac:
+            lines += ["", vac]
+        lines += ["", "Tap a check for how long, or for weekdays off. 🔕 Everything for 3 days or more is a",
+                  "🏖 vacation. When a mute ends you get what is new since before (after a vacation: a fresh start)."]
         btns = [wiz_btn(("🔕 " if until else "") + label, f"m:{key}") for key, label, until in items]
         rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
-        rows.append([wiz_btn("🔕 Everything", "m:all")])
-        if any(until for _, _, until in items):
+        rows.append([wiz_btn("🔕 Everything · 🏖 Vacation", "m:all")])
+        if any(until for _, _, until in items) or W.vacation_until():
             rows.append([wiz_btn("🔔 Unmute all", "r:all")])
         rows.append([wiz_btn("❌ Close", "x")])
         return "\n".join(lines), json.dumps({"inline_keyboard": rows})
     names = dict((k, label) for k, label, _ in items)
-    label = "All alerts" if pick == "all" else names.get(pick, pick)
-    muted_now = any(until for k, _, until in items if pick == "all" or k == pick)
+    if pick == "all":
+        text = ("<b><u>🔕 MUTE ALERTS</u></b>\nEverything\n\n<b>For how long?</b>\n"
+                "<i>3 days or more = 🏖 vacation: next you choose what may still alert, "
+                "and afterwards the checks start fresh.</i>")
+        btns = [wiz_btn(hours_label(h), f"u:all:{h}") for h in MUTE_HOURS if h < 72]
+        rows = [btns[i:i + 3] for i in range(0, len(btns), 3)]
+        rows.append([wiz_btn(f"🏖 {d} days", f"k:{d}:") for d in VACATION_DAYS[:2]])
+        rows.append([wiz_btn(f"🏖 {d} days", f"k:{d}:") for d in VACATION_DAYS[2:]])
+        if W.vacation_until():
+            rows.append([wiz_btn("🔔 End vacation now", "v:0")])
+        elif any(until for _, _, until in items):
+            rows.append([wiz_btn("🔔 Unmute now", "r:all")])
+        rows.append([wiz_btn("⬅️ Back", "m:menu"), wiz_btn("❌ Cancel", "x")])
+        return text, json.dumps({"inline_keyboard": rows})
+    label = names.get(pick, pick)
+    muted_now = any(until for k, _, until in items if k == pick)
     text = f"<b><u>🔕 MUTE ALERTS</u></b>\n{label}\n\n<b>For how long?</b>"
     btns = [wiz_btn(hours_label(h), f"u:{pick}:{h}") for h in MUTE_HOURS]
     rows = [btns[i:i + 3] for i in range(0, len(btns), 3)]
     if muted_now:
         rows.append([wiz_btn("🔔 Unmute now", f"r:{pick}")])
-    rows.append([wiz_btn("⬅️ Back", "m:menu"), wiz_btn("❌ Cancel", "x")])
+    if pick in W.MUTE_NAMES:                       # weekdays off (not for the urgent search)
+        off = days.get(pick, set())
+        text += ("\n\n<b>Weekdays off</b> <i>(tap to switch · ⛔ = not checked, the next day on catches up)</i>"
+                 + (f"\nNow: off {days_label(off)}" if off else ""))
+        dbtns = [wiz_btn(("⛔ " if d in off else "✅ ") + DAY_NAMES[d], f"y:{pick}:{d}") for d in W.WEEKDAYS]
+        rows += [dbtns[:4], dbtns[4:]]
+        if off:
+            rows.append([wiz_btn("✅ Every day again", f"y:{pick}:none")])
+    rows.append([wiz_btn("⬅️ Back", "m:menu"), wiz_btn("✔️ Done", "x")])
     return text, json.dumps({"inline_keyboard": rows})
+
+
+def days_set(pick, day):
+    days = W.days_off_read()
+    off = set(days.get(pick, set()))
+    if day == "none":
+        off = set()
+    elif day in W.WEEKDAYS:
+        off ^= {day}
+        if len(off) == 7:                  # all 7 off = muted for good: use the mute times instead
+            off.discard(day)
+    if off:
+        days[pick] = off
+    else:
+        days.pop(pick, None)
+    os.makedirs("state", exist_ok=True)
+    W.DAYS_FILE.write_text(W.days_off_text(days), encoding="utf-8")
+    commit_files("Weekdays off changed", add=[str(W.DAYS_FILE)])
+
+
+def keep_render(days, codes):
+    """🏖 step 2: what may still alert during the vacation (🔔 = keeps alerting)."""
+    local = vienna(dt.datetime.now(dt.timezone.utc)) + dt.timedelta(days=days)
+    text = (f"<b><u>🔕 MUTE ALERTS · 🏖 Vacation {days} days</u></b>\nuntil {local:%a %d.%m.} 07:00\n\n"
+            "<b>Keep anything on?</b> Tap to switch (🔔 = keeps alerting).\n"
+            "<i>Renewal reminders always come, so nothing stops working.</i>")
+    btns = [wiz_btn(("🔔 " if c in codes else "🔕 ") + label, f"k:{days}:{''.join(sorted(set(codes) ^ {c}))}")
+            for c, (_, label) in KEEP.items()]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    rows.append([wiz_btn("▶️ Start vacation", f"k:{days}:{codes}:go")])
+    rows.append([wiz_btn("⬅️ Back", "m:all"), wiz_btn("❌ Cancel", "x")])
+    return text, json.dumps({"inline_keyboard": rows})
+
+
+def vacation_set(days, codes=""):
+    """days > 0: vacation until 07:00 on the last day, with the checks in codes still on; 0: ends now."""
+    now = dt.datetime.now(dt.timezone.utc)
+    kept = [KEEP[c][0] for c in codes if c in KEEP]
+    if days > 0:
+        local = vienna(now) + dt.timedelta(days=days)
+        until = dt.datetime.combine(local.date(), dt.time(7), local.tzinfo).astimezone(dt.timezone.utc)
+        mute_set([k for k, _, _ in mute_items() if k not in kept], until)
+        since = now
+    else:
+        _, old_until = W.vacation_read()
+        mute_set([k for k, _, until in mute_items() if until and until == old_until], None)
+        since, _ = W.vacation_read()
+        until, kept = now, W.vacation_keep()
+    os.makedirs("state", exist_ok=True)
+    W.VACATION_FILE.write_text(f"until={until.isoformat(timespec='seconds')} "
+                               f"since={(since or now).isoformat(timespec='seconds')} keep={','.join(kept)}\n",
+                               encoding="utf-8")
+    commit_files("Vacation changed", add=[str(W.VACATION_FILE)])
+    if days > 0:
+        on = [label for c, (key, label) in KEEP.items() if key in kept]
+        return (f"🏖 <b>Vacation until {vienna(until):%a %d.%m. %H:%M}</b>. "
+                + ("Still on: " + ", ".join(on) + "." if on else "Everything is quiet until then.")
+                + "\nRenewal reminders still come. To end it earlier: Mute → 🔕 Everything → End vacation now, "
+                "or type <code>vacation off</code>.")
+    return "🔔 <b>Vacation ended.</b> The checks start fresh now: you get what is new from now on."
+
 
 def mute_apply(kind, args):
     try:
+        if kind == "k":                                # 🏖 vacation: what stays on, then ▶️ Start
+            days = int(args[0])
+            codes = "".join(c for c in (args[1] if len(args) > 1 else "") if c in KEEP)
+            if days not in VACATION_DAYS and not 1 <= days <= 60:
+                return mute_render("all")
+            if len(args) > 2 and args[2] == "go":
+                return vacation_set(days, codes), json.dumps({"inline_keyboard": []})
+            return keep_render(days, codes)
+        if kind == "v":                                # end the vacation now
+            return vacation_set(0), json.dumps({"inline_keyboard": []})
+        if kind == "y":                                # weekdays off: tap a day
+            if args[0] in W.MUTE_NAMES and len(args) > 1:
+                days_set(args[0], args[1])
+            return mute_render(args[0] if args[0] in W.MUTE_NAMES else None)
         if kind == "m":
             return mute_render(None if args[0] == "menu" else args[0])
         keys = mute_keys(args[0])
@@ -444,6 +578,8 @@ def mute_apply(kind, args):
             hours = int(args[1])
             if hours not in MUTE_HOURS:
                 return mute_render(None)
+            if args[0] == "all" and hours >= 72:       # 3 days or more of everything: a vacation
+                return keep_render(hours // 24, "")
             until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=hours)
             mute_set(keys, until)
             text = (f"🔕 <b>{label}</b> muted for {hours_label(hours)}, until <b>{vienna(until):%a %d.%m. %H:%M}</b>.\n"
@@ -451,6 +587,8 @@ def mute_apply(kind, args):
             if "urgent" in keys:
                 text += "\n🚨 The urgent search is paused until then."
         else:
+            if args[0] == "all" and W.vacation_until():
+                return vacation_set(0), json.dumps({"inline_keyboard": []})
             mute_set(keys, None)
             text = f"🔔 <b>{label}</b> switched on again."
         return text, json.dumps({"inline_keyboard": []})
@@ -459,6 +597,7 @@ def mute_apply(kind, args):
     except Exception as exc:
         print(f"ERROR: mute menu failed ({type(exc).__name__}).")
         return "⚠️ Could not change the mute. See the run log on GitHub.", json.dumps({"inline_keyboard": []})
+
 
 def mute_send_menu():
     text, markup = mute_render(None)
@@ -472,6 +611,10 @@ HELP = (
     "Buttons: Plan next week · Urgent padel · WhatsApp summary · Community events · Tournaments · Mute.\n"
     "Community events: Sun Set, PadelBlast, Zii Padel and Meetup together, or one organizer.\n"
     "Mute: silence Sun Set, PadelBlast & Zii, tournaments, Meetup or the urgent search for 2 hours up to 7 days.\n"
+    "Timing: Sun Set every 5 min, PadelBlast & Zii every 15, Meetup every 5, tournaments hourly; "
+    "nothing 00:00-07:00.\n"
+    "Mute → a check: also its weekdays off (e.g. PadelBlast & Zii only Sun + Mon). Mute → 🔕 Everything for 3 days or "
+    "more = 🏖 vacation, you choose what may still alert (or type 'vacation 21').\n"
     "Urgent padel: pick Next 3 days, 7 days evenings, 14 days or Custom (days, weekdays, times).\n"
     "The live board in the Urgent topic has Stop, Pause 2 h and +48 h.\n\n"
     "You can also type: stop · extend · community · meetup · status · help · fill (everything once) · reset"
@@ -1164,6 +1307,13 @@ def read_commands(wait=0):
         if now - m.get("date", 0) > MAX_AGE_SEC:
             continue
         text = norm(m.get("text"))
+        vac = re.fullmatch(r"(?:/?vacation|holiday|urlaub)\s*(off|end|stop|\d{1,2})?\s*(?:days?|d|tage?)?", text or "")
+        if vac:
+            arg = vac.group(1)
+            cmds.append("vacation:menu" if not arg else "vacation:0" if not arg.isdigit() else f"vacation:{int(arg)}")
+            if m.get("message_id"):
+                TAPS.append(m["message_id"])
+            continue
         if text in COMMANDS:
             cmds.append(COMMANDS[text])
             if not (thread and int(thread) in STRAY) and m.get("message_id"):
@@ -1338,7 +1488,8 @@ def kick_late(info, now):
 
 def gather(now):
     """Everything the three messages show, read once per update."""
-    info = {"now": now, "flag": read_flag(), "watchers": [], "mutes": W.mute_read()}
+    info = {"now": now, "flag": read_flag(), "watchers": [],
+            "mutes": {k: u for k in W.MUTE_NAMES if (u := W.muted(k, now))}}   # menu mutes and weekdays off
     today = vienna(now).date().isoformat()
     counts = {
         "sunset_events.yml": (_count_lines(EVENTS_FILE, skip_header=False), "event", "events"),
@@ -1452,6 +1603,9 @@ def status_rows(info):
     now = info["now"]
     rows = []
     def muted(until):
+        local = vienna(until)
+        if (local.hour, local.minute, local.second) == (0, 0, 0):   # a weekday off ends at midnight
+            return f"📅 day off · back {local:%a}"
         return f"🔕 until {stamp(until)}"
     for w in info["watchers"]:
         group, name = {"sunset_events.yml": ("EVENTS", "🟩 Sun Set"), "free_courts.yml": ("COURTS", "Padeldome+"),
@@ -1533,6 +1687,9 @@ def status_text(info):
     out = ["📌 <b>PADEL WATCH · STATUS</b>",
            (f"⚠️ <i>{warn} need{'s' if warn == 1 else ''} a look" if warn else "✅ <i>all running")
            + f" · updated {vienna(now):%H:%M}</i>"]
+    vac = vacation_line(now)
+    if vac:
+        out.insert(1, vac)
     for group, icon in (("COURTS", "🎾"), ("EVENTS", "🎉"), ("TOURNAMENTS", "🏆")):
         part = [r for r in rows if r[0] == group]
         if part:
@@ -1555,7 +1712,6 @@ def status_text(info):
             out[i] = line
         else:
             out.append(line)
-    out += ["", "<i>Sun Set, PadelBlast, Zii every 15 min (not 0-7h) · Meetup every 5 · tournaments hourly (not 0-7h)</i>"]
     return "\n".join(out)
 
 
@@ -1883,7 +2039,8 @@ def problem_notes(problems, pstate, now):
             entry = opened[key] = {"since": now.isoformat(timespec="seconds"), "note": None,
                                    "pending": not key.startswith("alert_") and key not in QUIET_PROBLEMS}
             changed = True
-        if entry.get("pending") and not is_quiet(now):
+        if (entry.get("pending") and not is_quiet(now)
+                and not (W.vacation_until() and "problems" not in W.vacation_keep())):   # held during a vacation
             entry["note"] = W.telegram_send(
                 f"⚠️ {label}: {problem}.\nWhat to do: {action}\n\nDetails in the pinned 'problems' message. "
                 "This message disappears when it is solved.")
@@ -2029,6 +2186,15 @@ def process(cmds, other):
                 say_html(meetup_text(), topic="alerts", slot="community")
             elif cmd == "mute":
                 mute_send_menu()
+            elif cmd.startswith("vacation:"):
+                arg = cmd.split(":", 1)[1]
+                if arg == "0":
+                    say_html(vacation_set(0), topic="status", slot="mute_info")
+                else:                                  # the menu, or step 2 for that many days (Start is a tap)
+                    text, markup = (keep_render(int(arg), "") if arg != "menu" and 1 <= int(arg) <= 60
+                                    else mute_render("all"))
+                    tg("sendMessage", chat_id=CHAT, text=text, parse_mode="HTML", reply_markup=markup,
+                       message_thread_id=W.topic("status"))
             elif cmd == "whatsapp_summary":
                 if not wa_configured():
                     say("⚪ WhatsApp bridge is not connected (secrets WISPBYTE_URL / WISPBYTE_KEY missing).", topic="alerts", slot="whatsapp")
@@ -2138,7 +2304,7 @@ def process(cmds, other):
         check_progress()
     except Exception as exc:  # noqa: BLE001
         print(f"WARNING: could not check the waiting messages ({type(exc).__name__}).")
-    if W.expire_last({"help": HELP_MINUTES, "renew": 15, "error": 15, "urgent_info": 15,
+    if W.expire_last({"help": HELP_MINUTES, "renew": 15, "error": 15, "urgent_info": 15, "mute_info": 15,
                       "whatsapp": W.ALERT_HOURS * 60}):          # the WhatsApp summary goes after about 2 days
         LAST_DIRTY.append(1)
     if LAST_DIRTY:

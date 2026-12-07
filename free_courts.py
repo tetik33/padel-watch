@@ -1065,6 +1065,10 @@ def render(head, parts, far_rows, foot, keep_links):
             out.append(summary_line(loc, date, blks, new, n <= keep_links))
         else:
             out.append(club_block(loc, date, blks, new, n <= keep_links, *(icon or [])))
+    fold = next((i for i, l in enumerate(out) if "📍 LATER" in l), None)
+    if fold is not None:          # the days under LATER are folded ('show more'): this week and next stay in view
+        body = "\n".join(out[fold + 1:]).strip("\n")
+        out = out[:fold + 1] + ([f"<blockquote expandable>{body}</blockquote>"] if body else [])
     if far_rows:
         out += ["", "🚗 <b>Other further away locations:</b>"]
         for loc, days in far_rows:
@@ -1408,7 +1412,6 @@ def main():
         # No page.route() here: it would switch off the browser cache, and the club's code and styles would be
         # downloaded again for every day (40 MB per check instead of about 2). Images are off in W.launch_browser.
         W.skip_extras(page)
-        log = W.traffic_log(page, "courts")
         try:
             run_all(page)
         except SystemExit as exc:
@@ -1424,7 +1427,6 @@ def main():
         else:
             PROGRESS.finish()                  # the answer is there: the waiting message goes
         finally:
-            log()
             browser.close()
 
 

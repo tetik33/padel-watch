@@ -7,7 +7,7 @@ something useful shows up. Everything is controlled with the Telegram bot's butt
 
 | What | How often | Program |
 |---|---|---|
-| Sun Set events (sunsetpadel.at/events): new events, a free spot in a full event | every 15 min, not 00-07 (hourly while the site is down) | `sunset_events.py` |
+| Sun Set events (sunsetpadel.at/events): new events, a free spot in a full event | every 5 min, not 00-07 (hourly while the site is down) | `sunset_events.py` |
 | PadelBlast (Vienna Padel Community) and Zii Padel: registration open, a free spot in a full event | every 15 min, not 00-07 (inside the Sun Set run) | `community_events.py` |
 | Padel-Austria tournaments (Wien, Starter, open) | hourly, not 00-07 + button | `tournaments.py` |
 | Free 2-hour courts at Padeldome and other clubs | "Plan next week" + urgent search | `free_courts.py` |

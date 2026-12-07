@@ -199,7 +199,7 @@ def zii_open(ev):
 PARSERS = {"padelblast": (parse_padelblast, padelblast_open), "zii": (parse_zii, zii_open)}
 
 
-# ---- the sites' own data files (read first: a fraction of the whole page, see state/debug_traffic_*.txt) ----
+# ---- the sites' own data files (read first: a fraction of the whole page) ----
 def _community_id():
     m = re.search(r"communityId=([0-9a-f]+)", SOURCES["padelblast"]["url"])
     return m.group(1) if m else ""
@@ -432,6 +432,9 @@ def update_counts(sent, state, now):
     keep = []
     for m in sent:
         ev = ((state or {}).get(m.get("source")) or {}).get(m.get("key")) if m.get("key") else None
+        if m.get("marked"):                            # filled up: stays as one '⛔ full' line
+            keep.append(m)
+            continue
         shown = [m.get("count"), m.get("waitlist")]
         if ev and ev.get("count") is not None and [ev.get("count"), ev.get("waitlist")] != shown:
             ok = W.edit(m["mid"], alert_text(m["source"], m.get("kind", "open"), ev, updated=now),
@@ -485,7 +488,6 @@ def read_pages(sources):
                 page = browser.new_page(locale="en-GB", timezone_id="Europe/Vienna")
                 page.route("**/*", lambda route: route.abort()
                            if route.request.resource_type in ("image", "font", "media") else route.continue_())
-                log = W.traffic_log(page, source)     # what the page downloads (state/debug_traffic_<source>.txt)
                 try:
                     page.goto(SOURCES[source]["url"], wait_until="domcontentloaded", timeout=45000)
                     # the list is filled a moment later: wait for a count like "8/12" or the "no events" text
@@ -502,7 +504,6 @@ def read_pages(sources):
                 except Exception as exc:  # noqa: BLE001
                     out[source] = (None, f"{type(exc).__name__}: {str(exc).splitlines()[0][:100]}")
                 finally:
-                    log()
                     page.close()
         finally:
             browser.close()
@@ -547,7 +548,18 @@ def tidy_sent(sent, today, state=None, now=None):
                 why = "full"
             elif now and ev.get("start") and m.get("day") == today.isoformat() and ev["start"] <= f"{now:%H:%M}":
                 why = "started"
-        if why:
+        if why == "full":
+            # Filled up: kept as one line until it is over or about 2 days old (a free spot sends a new alert).
+            if not m.get("marked"):
+                icon = {"padelblast": "🟧", "zii": "🟪"}.get(m.get("source"), "🎾")
+                title = (ev or {}).get("title") or m.get("label", "event")
+                place = ((ev or {}).get("place") or "").replace("location:", "").strip()
+                parts = [f"{icon} <s>{html.escape(title)}</s>", short_day(ev) if (ev or {}).get("day") else "",
+                         html.escape(place), "⛔ full"]
+                W.edit(m.get("mid"), " · ".join(p for p in parts if p), buttons=[])
+                m["marked"] = True
+            keep.append(m)
+        elif why:
             W.retire(m.get("mid"), m.get("sent"), f"<s>{html.escape(m.get('label', 'event'))}</s> · {why}")
         else:
             keep.append(m)
@@ -579,6 +591,7 @@ def main(now=None, pages=None):
     state = load(STATE_FILE, {})
     sent = tidy_sent(load(SENT_FILE, []), now.date())
     failed = False
+    fresh = W.back_from_vacation("community")
     for source, (cards, text) in pages.items():
         name = SOURCES[source]["name"]
         if cards is None:
@@ -599,7 +612,7 @@ def main(now=None, pages=None):
             continue
         W.health_report(source, True)
         print(f"{name}: {len(events)} events read" + (" from the data file." if from_data else " from the page."))
-        old = state.get(source)
+        old = None if fresh else state.get(source)   # back from vacation: remember, no alerts
         if from_data:
             keep_known_text(events, old)
         if old is None:
