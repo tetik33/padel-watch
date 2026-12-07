@@ -271,6 +271,10 @@ function purgePast(props) {              // events of earlier days are removed, 
       if (ev.date && ev.date < t) {
         if (ev.tg) retireAlert(props, ev);
         props.deleteProperty(k);
+      } else if (ev.tg && ev.tgAt && Date.now() - Number(ev.tgAt) > 45 * 3600000) {
+        retireAlert(props, ev);           // shown for about 2 days: deleted (the 🎾 list still shows the event)
+        delete ev.tg; delete ev.tgAt;
+        props.setProperty(k, JSON.stringify(ev));
       }
     } catch (e) { props.deleteProperty(k); }
   });
