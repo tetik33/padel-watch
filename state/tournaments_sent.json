@@ -1,16 +1,6 @@
 [
  {
   "mids": [
-   1246
-  ],
-  "keys": [
-   "2026-12-12|16:30-22:30|PD - SATURDAY NIGHT CIRCUIT- STARTER|PADELDOME Süßenbrunn"
-  ],
-  "sent": "2026-12-07T15:02:06+00:00",
-  "label": "PD - SATURDAY NIGHT CIRCUIT- STARTER"
- },
- {
-  "mids": [
    1248
   ],
   "keys": [
@@ -28,15 +18,5 @@
   ],
   "sent": "2026-12-07T17:26:17+00:00",
   "label": "PADELZONE Sunday Afternoon Turnier"
- },
- {
-  "mids": [
-   1250
-  ],
-  "keys": [
-   "2026-12-15|18:30-23:00|PD Süßenbrunn AFTERWORK STARTER|PADELDOME Süßenbrunn"
-  ],
-  "sent": "2026-12-07T17:26:19+00:00",
-  "label": "PD Süßenbrunn AFTERWORK STARTER"
  }
 ]
