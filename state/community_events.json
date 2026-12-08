@@ -339,23 +339,6 @@
    "price": "40 €",
    "open": true
   },
-  "https://ziipadel.com/zii-padel/events/a8642efa-f555-4368-b143-9d386ffbd0a4": {
-   "title": "Monday Madness",
-   "day": "2026-12-07",
-   "start": "21:00",
-   "end": "23:00",
-   "place": "Padeldome Erdberg",
-   "rating": "",
-   "kind": "",
-   "count": 12,
-   "cap": 12,
-   "unit": "players",
-   "waitlist": "2 / 4",
-   "status": "Booking open",
-   "url": "https://ziipadel.com/zii-padel/events/a8642efa-f555-4368-b143-9d386ffbd0a4",
-   "price": "23 €",
-   "open": true
-  },
   "https://ziipadel.com/zii-padel/events/d651219e-664f-47c3-9ff6-95dfa27a007c": {
    "title": "Friday Fusion",
    "day": "2026-12-11",
