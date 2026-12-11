@@ -2,7 +2,7 @@
 2026-12-12|16:30-22:30|PD - SATURDAY NIGHT CIRCUIT- STARTER|PADELDOME Süßenbrunn|0
 2026-12-13|14:00-20:00|PADELZONE Sunday Afternoon Turnier|PADELZONE Wien / Floridsdorf|0
 2026-12-15|09:30-14:30|Padeldome Breakfast Club - das ORIGINAL 🥐☕ 🍭|PADELDOME Erdberg|0
-2026-12-15|18:30-23:00|PD Süßenbrunn AFTERWORK STARTER|PADELDOME Süßenbrunn|0
+2026-12-15|18:30-23:00|PD Süßenbrunn AFTERWORK STARTER|PADELDOME Süßenbrunn|1
 2026-12-15|20:00-22:45|Turbo-Turnier Newcomer 🚅⚡|The Dome|0
 2026-12-16|09:00-14:00|smash Leopoldau / Frühschicht / Starter 🎾💚|smash / Leopoldau|0
 2026-12-16|18:30-23:30|PD Süßenbrunn Afterwork - STARTER|PADELDOME Süßenbrunn|0
@@ -12,7 +12,7 @@
 2026-12-19|16:30-22:30|PD - SATURDAY NIGHT CIRCUIT- Newcomer|PADELDOME Süßenbrunn|1
 2026-12-21|17:00-22:00|smash Leopoldau / Feierabend / Starter 🎾💚|smash / Leopoldau|0
 2026-12-22|09:30-14:30|Padeldome Breakfast Club - das ORIGINAL 🥐☕ 🍭|PADELDOME Erdberg|0
-2026-12-22|18:30-23:00|PD Süßenbrunn AFTERWORK STARTER|PADELDOME Süßenbrunn|0
+2026-12-22|18:30-23:00|PD Süßenbrunn AFTERWORK STARTER|PADELDOME Süßenbrunn|1
 2026-12-22|20:00-22:45|Turbo-Turnier Newcomer 🚅⚡|The Dome|1
 2026-12-25|10:00-14:00|Padeldome Turbo-Turnier Starter 🚅⚡|The Dome|1
 2026-12-27|16:30-22:30|PD NIGHT CIRCUIT - NEWCOMER|PADELDOME Süßenbrunn|1
