@@ -1,32 +1,12 @@
 [
  {
   "mids": [
-   1331
+   1339
   ],
   "keys": [
-   "2027-01-12|20:00-22:45|Padeldome Turbo-Turnier Newcomer 🚅⚡|The Dome"
+   "2026-12-16|19:00-23:00|EUROPAHALLE: AFTERWORK CUP – STARTER|Europahalle"
   ],
-  "sent": "2026-12-12T11:31:43+00:00",
-  "label": "Padeldome Turbo-Turnier Newcomer 🚅⚡"
- },
- {
-  "mids": [
-   1336
-  ],
-  "keys": [
-   "2026-12-18|20:00-22:45|Turbo-Turnier Starter 🚅⚡|The Dome"
-  ],
-  "sent": "2026-12-13T08:21:29+00:00",
-  "label": "Turbo-Turnier Starter 🚅⚡"
- },
- {
-  "mids": [
-   1337
-  ],
-  "keys": [
-   "2026-12-19|16:30-22:30|PD - SATURDAY NIGHT CIRCUIT- Newcomer|PADELDOME Süßenbrunn"
-  ],
-  "sent": "2026-12-13T15:46:37+00:00",
-  "label": "PD - SATURDAY NIGHT CIRCUIT- Newcomer"
+  "sent": "2026-12-14T09:01:13+00:00",
+  "label": "EUROPAHALLE: AFTERWORK CUP – STARTER"
  }
 ]
