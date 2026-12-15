@@ -1,10 +1,6 @@
 {
  "github_token": "2028-11-26",
  "reminders": {
-  "whatsapp": [
-   1334,
-   1340
-  ],
   "wispbyte": [
    1335,
    1341
@@ -16,6 +12,6 @@
   "whatsapp:2026-12-15:0",
   "wispbyte:2026-12-15:0"
  ],
- "whatsapp": "2026-12-01",
+ "whatsapp": "2026-12-15",
  "wispbyte": "2026-12-01"
 }
