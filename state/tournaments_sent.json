@@ -1,1 +1,32 @@
-[]
+[
+ {
+  "mids": [
+   1347
+  ],
+  "keys": [
+   "2026-12-22|18:30-23:00|PD Süßenbrunn AFTERWORK STARTER|PADELDOME Süßenbrunn"
+  ],
+  "sent": "2026-12-19T11:51:22+00:00",
+  "label": "PD Süßenbrunn AFTERWORK STARTER"
+ },
+ {
+  "mids": [
+   1348
+  ],
+  "keys": [
+   "2027-01-19|18:30-23:00|PD Süßenbrunn AFTERWORK STARTER|PADELDOME Süßenbrunn"
+  ],
+  "sent": "2026-12-19T11:51:24+00:00",
+  "label": "PD Süßenbrunn AFTERWORK STARTER"
+ },
+ {
+  "mids": [
+   1349
+  ],
+  "keys": [
+   "2027-01-19|20:00-22:45|Padeldome Turbo-Turnier Newcomer 🚅⚡|The Dome"
+  ],
+  "sent": "2026-12-19T11:51:25+00:00",
+  "label": "Padeldome Turbo-Turnier Newcomer 🚅⚡"
+ }
+]
