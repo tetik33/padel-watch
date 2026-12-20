@@ -38,5 +38,25 @@
   ],
   "sent": "2026-12-20T11:31:42+00:00",
   "label": "EUROPAHALLE: AFTERWORK CUP – STARTER"
+ },
+ {
+  "mids": [
+   1352
+  ],
+  "keys": [
+   "2027-02-02|18:30-23:00|PD Süßenbrunn AFTERWORK STA|PADELDOME Süßenbrunn"
+  ],
+  "sent": "2026-12-20T15:57:56+00:00",
+  "label": "PD Süßenbrunn AFTERWORK STA"
+ },
+ {
+  "mids": [
+   1353
+  ],
+  "keys": [
+   "2027-02-09|18:30-23:00|PD Süßenbrunn AFTERWORK STA|PADELDOME Süßenbrunn"
+  ],
+  "sent": "2026-12-20T15:57:57+00:00",
+  "label": "PD Süßenbrunn AFTERWORK STA"
  }
 ]
